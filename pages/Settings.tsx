@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { MockService } from '../services/mockService';
 import { GoogleGenAI } from "@google/genai";
+import AIProvidersCard from '../components/AIProvidersCard';
 
 export default function Settings() {
   const { user, updateUser } = useAuth();
@@ -226,6 +227,9 @@ export default function Settings() {
               </div>
             </div>
           </Card>
+
+          {/* Other AI providers (OpenAI, Claude, Azure, OpenAI-compatible) */}
+          <AIProvidersCard />
 
           {/* Appearance Section */}
           <Card className="dark:bg-secondary dark:border-gray-800">

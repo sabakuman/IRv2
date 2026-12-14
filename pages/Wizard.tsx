@@ -9,6 +9,7 @@ import { PendingMattersEditor } from '../components/PendingMattersEditor';
 import { AttentionNotesEditor } from '../components/AttentionNotesEditor';
 import { ArrowLeft, ArrowRight, Save, Globe, Users, FileText, CheckCircle, Plane, Building, TrendingUp, Sparkles, Loader2, RefreshCw, RotateCcw, Link as LinkIcon, Search, Hammer, GraduationCap, Briefcase, Plus, X, Banknote, UserPlus, BarChart2, MessageSquare, Newspaper, Calendar, UploadCloud, ShieldAlert, BookOpen, Bold, Italic, List, ExternalLink, Mail, Layers, Eye, Check, ArrowUpDown, SlidersHorizontal, ChevronDown, ChevronUp, Target, Trash2, Star } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import { getSelectedProvider } from '../services/aiProviders';
 import { GoogleGenAI, Type, GenerateContentResponse } from "@google/genai";
 
 // Custom Textarea with Rich Text Toolbar
@@ -309,6 +310,7 @@ export default function Wizard() {
         body: JSON.stringify({
           prompt,
           model: 'gemini-3.5-flash',
+          providerId: getSelectedProvider() || undefined,
           config
         })
       });
@@ -386,6 +388,7 @@ export default function Wizard() {
         body: JSON.stringify({
           prompt,
           model: 'gemini-3.5-flash',
+          providerId: getSelectedProvider() || undefined,
           config
         })
       });
@@ -435,6 +438,7 @@ export default function Wizard() {
          body: JSON.stringify({
            prompt,
            model: 'gemini-3.5-flash',
+           providerId: getSelectedProvider() || undefined,
            config
          })
        });
