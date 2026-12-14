@@ -9,6 +9,7 @@ import { createMOURoutes } from './server/routes/mou.js';
 import { seedInitialReport } from './server/seedReport.js';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
+import { initAIProviders, createAIProviderRoutes, resolveProvider, callProvider } from './server/ai_providers.js';
 
 // SQLite requires CommonJS import style in some environments
 const require = createRequire(import.meta.url);
@@ -35,6 +36,7 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
     console.log('Connected to SQLite database.');
     initializeDatabase();
     initializeMOUDatabase(db);
+    initAIProviders(db);
   }
 });
 
@@ -151,9 +153,32 @@ app.post('/api/announcement', (req, res) => {
 });
 
 // AI Generation Proxy Route
+// Connected AI providers (admin-managed in Settings)
+createAIProviderRoutes(app, db);
+
 app.post('/api/ai/generate', async (req, res) => {
-  let { prompt, model, config } = req.body;
+  let { prompt, model, config, providerId, system, messages } = req.body;
   const userApiKey = req.headers['x-user-apikey'];
+
+  // A connected provider (chosen by the user, or the default one) handles the request
+  try {
+    const provider = await resolveProvider(db, providerId);
+    if (provider) {
+      console.log(`[AI PROXY] ${provider.kind} provider "${provider.name}" (${provider.model || 'deployment'})`);
+      const out = await callProvider(provider, { prompt, system, messages, schema: config?.responseSchema, temperature: config?.temperature });
+      if (!out.text) return res.status(500).json({ error: `${provider.name} returned no content.` });
+      return res.json({ text: out.text, provider: provider.name });
+    }
+  } catch (error) {
+    console.error('[AI PROXY ERROR]:', error);
+    return res.status(error.status && error.status < 500 ? 400 : 500).json({ error: error.message || 'The AI provider returned an error.' });
+  }
+
+  // Built-in Gemini (server GEMINI_API_KEY, or the user's personal key): chat history and system text supported too
+  if (Array.isArray(messages) && messages.length) {
+    prompt = messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content ?? '') }] }));
+  }
+  if (system) config = { ...(config || {}), systemInstruction: system };
 
   // Fallback chain for API Key: 
   // 1. Header 'x-user-apikey'

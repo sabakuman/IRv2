@@ -1,5 +1,6 @@
-/* AI helpers for the report builder. All calls go through the server proxy (/api/ai/generate → Gemini). */
+/* AI helpers for the report builder. All calls go through the server proxy (/api/ai/generate), which uses the chosen connected provider or the built-in Gemini. */
 import { ReportData } from '../types';
+import { getSelectedProvider } from './aiProviders';
 
 type Lang = 'en' | 'ar';
 type FieldType = 'string' | 'number' | 'boolean' | 'stringList' | 'nameValueList' | 'destinationList';
@@ -62,7 +63,7 @@ async function callAI(prompt: string, responseSchema: any, apiKey: string): Prom
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-user-apikey': apiKey || '' },
-    body: JSON.stringify({ prompt, model: 'gemini-3.5-flash', config: { responseMimeType: 'application/json', responseSchema } }),
+    body: JSON.stringify({ prompt, model: 'gemini-3.5-flash', providerId: getSelectedProvider() || undefined, config: { responseMimeType: 'application/json', responseSchema } }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || 'The AI service returned an error.');

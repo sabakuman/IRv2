@@ -13,6 +13,7 @@ import ReportDocument, { SectionKey, MAX_TABLE_COLS, MAX_TABLE_ROWS } from '../c
 import { COPY, Lang, isBlank, wpsStats, protectionBudget, protRowKey } from '../components/report/reportCopy';
 import { PROFILE_FIELDS, PARTNER_FIELDS, fetchFields, draftSummary } from '../services/reportAI';
 import { fromClassic } from '../components/report/classicAdapter';
+import ReportAssistant from '../components/report/ReportAssistant';
 
 /* =====================================================================
    Report Builder — one page to prepare the bilateral report.
@@ -1305,6 +1306,7 @@ export default function ReportBuilder() {
           </aside>
         )}
       </div>
+      <ReportAssistant data={data} setData={setData} onChanged={() => setDirty(true)} uiLang={uiLang} contentLang={lang} apiKey={user?.apiKey || ''} />
     </div>
     </BuilderCtx.Provider>
   );
