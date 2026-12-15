@@ -63,7 +63,7 @@ export default function AIProvidersCard() {
             <Plug size={20} className="text-primary dark:text-accent" /> Connected AI providers
           </h2>
           <p className="text-sm text-muted-foreground max-w-xl">
-            Connect other AI services (OpenAI, Claude, Azure OpenAI, or any OpenAI-compatible API such as a local model). They power the AI fetch buttons, the summary draft and the report assistant chat. Keys are stored on the server only.
+            Connect other AI services (OpenAI, Claude, Azure OpenAI, Core42 Compass, or any OpenAI-compatible API such as a local model). They power the AI fetch buttons, the summary draft and the report assistant chat. Keys are stored on the server only.
           </p>
         </div>
         {isAdmin && !form && <Button size="sm" onClick={startAdd} className="gap-1.5"><Plus size={15} /> Add provider</Button>}
@@ -126,7 +126,7 @@ export default function AIProvidersCard() {
             <Input label={form.kind === 'azure_openai' ? 'Model (optional)' : 'Model'} value={form.model} placeholder={KIND_INFO[form.kind].model || 'model name'} onChange={e => setForm({ ...form, model: e.target.value })} />
             <Input label={`API key${KIND_INFO[form.kind].needsKey ? '' : ' (if required)'}`} type="password" autoComplete="new-password" value={form.apiKey || ''}
               placeholder={editId ? 'Leave empty to keep the saved key' : ''} onChange={e => setForm({ ...form, apiKey: e.target.value })} />
-            {(form.kind === 'azure_openai' || form.kind === 'openai_compatible' || form.kind === 'anthropic' || form.kind === 'openai') && (
+            {(form.kind === 'azure_openai' || form.kind === 'openai_compatible' || form.kind === 'anthropic' || form.kind === 'openai' || form.kind === 'compass') && (
               <div className="md:col-span-2">
                 <Input label={form.kind === 'azure_openai' ? 'Deployment URL' : form.kind === 'openai_compatible' ? 'API base URL' : 'API base URL (optional, for a proxy or gateway)'}
                   value={form.baseUrl || ''} placeholder={KIND_INFO[form.kind].base || 'Leave empty for the official API'} onChange={e => setForm({ ...form, baseUrl: e.target.value })} />
