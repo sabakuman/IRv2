@@ -1,6 +1,6 @@
 /* Connected AI providers: list (everyone), manage (admins), and the provider this browser uses. */
 
-export type ProviderKind = 'gemini' | 'openai' | 'anthropic' | 'azure_openai' | 'openai_compatible';
+export type ProviderKind = 'gemini' | 'openai' | 'anthropic' | 'azure_openai' | 'compass' | 'openai_compatible';
 
 export interface AIProvider {
   id: string;
@@ -30,6 +30,7 @@ export const KIND_INFO: Record<ProviderKind, { label: string; model: string; bas
   openai:            { label: 'OpenAI (ChatGPT)',              model: 'gpt-4.1',           base: '', baseHelp: '', needsKey: true },
   anthropic:         { label: 'Anthropic Claude',              model: 'claude-sonnet-5-5', base: '', baseHelp: '', needsKey: true },
   azure_openai:      { label: 'Azure OpenAI',                  model: '',                  base: 'https://<resource>.openai.azure.com/openai/deployments/<deployment>/chat/completions?api-version=2024-10-21', baseHelp: 'Full chat-completions URL of your Azure deployment.', needsKey: true },
+  compass:           { label: 'Core42 Compass (UAE)',          model: 'gpt-4.1',           base: '', baseHelp: 'Leave empty for https://api.core42.ai/v1. The model must be one your Compass subscription includes (e.g. gpt-4.1, gpt-4o, jais).', needsKey: true },
   openai_compatible: { label: 'Other (OpenAI-compatible API)', model: 'llama3.1',          base: 'http://localhost:11434/v1', baseHelp: 'Base URL of any OpenAI-compatible API: Ollama, LM Studio, vLLM, Mistral, DeepSeek, Groq, a government AI gateway…', needsKey: false },
 };
 

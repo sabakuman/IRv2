@@ -1,7 +1,7 @@
 /*
  * Connected AI providers.
  *
- * Admins add providers in Settings (Gemini, OpenAI, Anthropic Claude, Azure OpenAI, or any
+ * Admins add providers in Settings (Gemini, OpenAI, Anthropic Claude, Azure OpenAI, Core42 Compass, or any
  * OpenAI-compatible endpoint such as a local Ollama / LM Studio / vLLM server).
  * API keys are stored on the server only and are never sent back to the browser.
  * Every AI call in the app goes through callProvider(), so the report builder, the classic
@@ -9,11 +9,12 @@
  */
 import { GoogleGenAI } from '@google/genai';
 
-export const PROVIDER_KINDS = ['gemini', 'openai', 'anthropic', 'azure_openai', 'openai_compatible'];
+export const PROVIDER_KINDS = ['gemini', 'openai', 'anthropic', 'azure_openai', 'compass', 'openai_compatible'];
 
 const DEFAULT_BASE = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
+  compass: 'https://api.core42.ai/v1',   // Core42 Compass (G42), UAE-hosted models
 };
 
 export function initAIProviders(db) {
@@ -129,9 +130,10 @@ export async function callProvider(p, input) {
     url = p.baseUrl;
     if (p.apiKey) headers['api-key'] = p.apiKey;
   } else {
-    const base = (p.baseUrl || DEFAULT_BASE.openai).replace(/\/+$/, '');
+    const base = (p.baseUrl || DEFAULT_BASE[p.kind] || DEFAULT_BASE.openai).replace(/\/+$/, '');
     url = /\/chat\/completions(\?|$)/.test(base) ? base : `${base}/chat/completions`;
     if (p.apiKey) headers.authorization = `Bearer ${p.apiKey}`;
+    if (p.kind === 'compass') { if (!p.apiKey) throw new Error('This Core42 Compass provider has no API key.'); headers['api-key'] = p.apiKey; } // Compass accepts either header
     if (p.kind === 'openai' && !p.apiKey) throw new Error('This OpenAI provider has no API key.');
   }
   const body = {
@@ -144,7 +146,7 @@ export async function callProvider(p, input) {
   // Some compatible servers do not support response_format (or temperature for some models): retry plainly
   if (!res.ok && schema && res.status === 400) res = await send(body);
   if (!res.ok && res.status === 400) { const { temperature: _t, ...noTemp } = body; res = await send(noTemp); }
-  if (!res.ok) throw await httpError(res, p.kind === 'azure_openai' ? 'Azure OpenAI' : 'The AI provider');
+  if (!res.ok) throw await httpError(res, p.kind === 'azure_openai' ? 'Azure OpenAI' : p.kind === 'compass' ? 'Core42 Compass' : 'The AI provider');
   const j = await res.json();
   const text = j.choices?.[0]?.message?.content || '';
   return { text: schema ? stripFences(text) : text };
