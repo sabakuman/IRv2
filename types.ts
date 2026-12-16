@@ -176,6 +176,16 @@ export interface UaeWorkforceData {
 }
 
 // Complex Report Structure
+/* A page the user adds to the report: title + free content (bullets, tables, bold), optional picture */
+export interface CustomPage {
+  id: string;
+  title: string;
+  intro?: string;
+  content: string;
+  imageUrl?: string;
+  imageCaption?: string;
+}
+
 export interface ReportData {
   contentLanguage?: Language; // language the report content is written in (drives AI + preview)
   executiveSummary?: string;  // first-page summary paragraph(s)
@@ -183,7 +193,9 @@ export interface ReportData {
   meetingObjectives?: string[]; // "Main objectives of this meeting" on the summary page (user input)
   lastInteractions?: LastInteraction[]; // up to 2 "Last interactions" on the summary page (user input)
   aiFields?: string[];        // field paths filled by AI and not yet verified by a user
-  updatesTitle?: string;      // custom title for the Previous Agreements & Work Updates page (blank = default)
+  updatesTitle?: string;
+  customPages?: CustomPage[];   // user-added pages
+  sectionOrder?: string[];      // order of report sections after the cover (keys, custom pages as 'custom:<id>')      // custom title for the Previous Agreements & Work Updates page (blank = default)
   showEducation?: boolean;
   showUaeDelegation?: boolean; // UAE side of Delegations (ambassador, CG, ...) is shown only if true    // Education block is hidden unless this is true (data is still fetched by AI)
   hiddenSections?: string[];  // report sections switched off in the builder (summary, profile, uae, partner, relationship, points, updates, agreements, delegations)

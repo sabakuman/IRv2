@@ -20,6 +20,21 @@ import './report.css';
    ===================================================================== */
 
 export type SectionKey = 'cover' | 'summary' | 'profile' | 'uae' | 'partner' | 'relationship' | 'points' | 'updates' | 'agreements' | 'delegations';
+export type PageKey = Exclude<SectionKey, 'cover'> | `custom:${string}`;
+
+/* Standard order of the report sections after the cover. Users can reorder them and add custom pages. */
+export const DEFAULT_ORDER: PageKey[] = ['summary', 'profile', 'uae', 'partner', 'agreements', 'relationship', 'points', 'updates', 'delegations'];
+
+/* The order to use: the saved order, without unknown keys, plus anything missing (new custom pages go at the end). */
+export function pageOrder(data: { sectionOrder?: string[]; customPages?: { id: string }[] }): PageKey[] {
+  const custom = (data.customPages || []).filter(c => c && c.id).map(c => `custom:${c.id}` as PageKey);
+  const valid = new Set<string>([...DEFAULT_ORDER, ...custom]);
+  const seen = new Set<string>();
+  const out: PageKey[] = [];
+  (data.sectionOrder || []).forEach(k => { if (valid.has(k) && !seen.has(k)) { seen.add(k); out.push(k as PageKey); } });
+  [...DEFAULT_ORDER, ...custom].forEach(k => { if (!seen.has(k)) { seen.add(k); out.push(k); } });
+  return out;
+}
 
 interface Props {
   report: Report;
@@ -508,15 +523,16 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
   }, [measure]);
 
   /* ---------- Page definitions ---------- */
-  type PageDef = { key: string; section: SectionKey; toc?: { no: string; title: string }; cls?: string; render: () => React.ReactNode };
-  const pages: PageDef[] = [];
-  let secNo = 0;
-  const nextNo = () => String(++secNo).padStart(2, '0');
+  type PageDef = { key: string; section: PageKey; toc?: { no: string; title: string }; cls?: string; render: () => React.ReactNode };
+  /* Each section's pages are collected separately, then placed in the user's order and numbered. */
+  const buckets = new Map<string, PageDef[]>();
+  const push = (p: PageDef) => { const b = buckets.get(p.section) || []; b.push(p); buckets.set(p.section, b); };
+  const nextNo = () => ''; // numbers are given after ordering (see below)
 
   /* 01 Executive summary */
   if (on('summary') && ['summary.kpis', 'summary.text', 'summary.objectives', 'summary.last'].some(on)) {
     const s = { no: nextNo(), title: T.summary };
-    pages.push({
+    push({
       key: 'summary', section: 'summary', toc: s, render: () => (
         <>
           <Section no={s.no} title={s.title} lede={T.summaryLede} />
@@ -571,7 +587,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
   /* 02 Profile & economy */
   if (on('profile') && ['profile.facts', 'profile.economy', 'profile.trade', 'profile.education'].some(on)) {
     const s = { no: nextNo(), title: T.profile };
-    pages.push({
+    push({
       key: 'profile', section: 'profile', toc: s, render: () => (
         <>
           <Section no={s.no} title={s.title} lede={T.profileLede} />
@@ -651,7 +667,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
     const customKpis = (data.uaeWorkforceStats?.protectionKpis || [])
       .filter(k => k && !isBlank(k.label) && !isBlank(k.value)).slice(0, protectionBudget(mohre, hidden).maxCustom);
     const onRow = (k: string) => on(protRowKey(k));
-    if (uae1) pages.push({
+    if (uae1) push({
       key: 'uae-1', section: 'uae', toc: uaeToc(true), cls: 'rpt-big rpt-big2', render: () => (
         <>
           <Section no={s.no} title={s.title} lede={T.uaeWorkforceLede(country, dataAsOf)} />
@@ -741,7 +757,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
         </>
       ),
     });
-    if (uae2) pages.push({
+    if (uae2) push({
       key: 'uae-2', section: 'uae', toc: uaeToc(!uae1), cls: 'rpt-big rpt-big2', render: () => (
         <>
           <Section no={s.no} title={uae1 ? `${s.title} ${T.continued}` : s.title} lede={T.uaeCont} />
@@ -841,7 +857,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
 
   /* 03 continued — Wages */
   if (uae3) {
-    pages.push({
+    push({
       key: 'uae-3', section: 'uae', toc: uaeToc(!uae1 && !uae2), cls: 'rpt-big rpt-big2', render: () => (
         <>
           <Section no={secUae.no} title={uae1 || uae2 ? `${secUae.title} ${T.continued}` : secUae.title} lede={T.wagesLede(country)} />
@@ -904,7 +920,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
     const s = { no: nextNo(), title: T.partnerWorkforce(country) };
     const male = Number(data.workforceStats.participationMale) || 0;
     const female = Number(data.workforceStats.participationFemale) || 0;
-    pages.push({
+    push({
       key: 'partner', section: 'partner', toc: s, render: () => (
         <>
           <Section no={s.no} title={s.title} lede={T.partnerLede} />
@@ -953,14 +969,14 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
   /* Flowing sections */
   const relLede = interactions.length ? `${T.relationshipLede} · ${T.relCount(interactions.length, nMohre, nGov)}` : T.relationshipLede;
   const flowSection = (
-    planKey: keyof Plan, section: SectionKey, title: string, lede: string,
+    planKey: keyof Plan, section: PageKey, title: string, lede: string,
     body: (idx: number[]) => React.ReactNode,
   ) => {
     if (hidden.has(section)) return;
     const chunks = plan[planKey];
     if (!chunks.length) return;
     const s = { no: nextNo(), title };
-    chunks.forEach((idx, p) => pages.push({
+    chunks.forEach((idx, p) => push({
       key: `${planKey}-${p}`, section, toc: p === 0 ? s : undefined, render: () => (
         <>
           <Section no={s.no} title={p === 0 ? title : `${title} ${T.continued}`} lede={p === 0 ? lede : undefined} />
@@ -977,7 +993,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
     ));
   } else {
     const s = { no: nextNo(), title: T.agreements };
-    pages.push({ key: 'agr-empty', section: 'agreements', toc: s, render: () => (<><Section no={s.no} title={s.title} /><div className="rpt-placeholder">{T.noAgreements}</div></>) });
+    push({ key: 'agr-empty', section: 'agreements', toc: s, render: () => (<><Section no={s.no} title={s.title} /><div className="rpt-placeholder">{T.noAgreements}</div></>) });
   }
 
   flowSection('int', 'relationship', T.relationship, relLede, idx => (
@@ -1014,7 +1030,7 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
       ? <div className="rpt-side">{flag && <img src={flag} alt="" />}{T.partnerDelegation(country)}</div>
       : <div className="rpt-side uae">{T.uaeDelegation}</div>;
     const groups = all.length ? chunkFixed(all, 3) : [[]];
-    groups.forEach((idx, p) => pages.push({
+    groups.forEach((idx, p) => push({
       key: `dele-${p}`, section: 'delegations', toc: p === 0 ? s : undefined, render: () => (
         <>
           <Section no={s.no} title={p === 0 ? s.title : `${s.title} ${T.continued}`} lede={p === 0 ? (uaeSide.length ? T.delegationsLedeBoth : T.delegationsLede) : undefined} />
@@ -1027,6 +1043,39 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
       ),
     }));
   }
+
+  /* Custom pages */
+  (data.customPages || []).forEach(cp => {
+    const key = `custom:${cp.id}` as PageKey;
+    if (!cp || hidden.has(key)) return;
+    const title = String(cp.title || '').trim() || T.customUntitled;
+    const s = { no: '', title };
+    push({
+      key: `custom-${cp.id}`, section: key, toc: s, render: () => (
+        <>
+          <Section no={s.no} title={title} lede={String(cp.intro || '').trim() || undefined} />
+          {cp.imageUrl && (
+            <figure className="rpt-cimg">
+              <img src={cp.imageUrl} alt="" />
+              {String(cp.imageCaption || '').trim() && <figcaption>{cp.imageCaption}</figcaption>}
+            </figure>
+          )}
+          {String(cp.content || '').trim() ? <div className="rpt-custom"><RichText text={cp.content} /></div> : (!cp.imageUrl && <div className="rpt-placeholder">{T.noData}</div>)}
+        </>
+      ),
+    });
+  });
+
+  /* Place sections in the chosen order and number them */
+  const pages: PageDef[] = [];
+  let secNo = 0;
+  pageOrder(data as any).forEach(k => {
+    const b = buckets.get(k);
+    if (!b || !b.length) return;
+    const t = b.find(p => p.toc)?.toc;
+    if (t) t.no = String(++secNo).padStart(2, '0');
+    pages.push(...b);
+  });
 
   const totalPages = pages.length + 1;
   const toc = pages.map((p, i) => (p.toc ? { ...p.toc, page: i + 2 } : null)).filter(Boolean) as { no: string; title: string; page: number }[];
