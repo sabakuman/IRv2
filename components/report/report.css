@@ -571,3 +571,10 @@
 .rpt-side.uae { margin-top: 4mm; }
 .rpt-side.uae::before { content: ''; display: inline-block; width: 6.5mm; height: 3.4mm; border-radius: 1px;
   background: linear-gradient(90deg, #ce1126 0 25%, transparent 25%), linear-gradient(#00732f 0 33.3%, #fff 33.3% 66.6%, #000 66.6%); box-shadow: 0 0 0 .2mm var(--line); }
+
+/* Custom pages */
+.rpt-custom { font-size: 1.04em; line-height: 1.6; }
+.rpt[dir="rtl"] .rpt-custom { font-size: 1.06em; }
+.rpt-cimg { margin: 0 0 4mm; }
+.rpt-cimg img { display: block; max-width: 100%; max-height: 95mm; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); }
+.rpt-cimg figcaption { margin-top: 1.5mm; font-size: .82em; color: var(--muted); }

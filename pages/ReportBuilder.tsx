@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Sparkles, Loader2, Eye, EyeOff, FileDown, CheckCircle2, Check, Plus, Trash2, ChevronUp, ChevronDown,
-  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard,
+  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { MockService } from '../services/mockService';
 import { EMPTY_REPORT_DATA, Report, ReportData } from '../types';
-import ReportDocument, { SectionKey, MAX_TABLE_COLS, MAX_TABLE_ROWS } from '../components/report/ReportDocument';
+import ReportDocument, { SectionKey, PageKey, DEFAULT_ORDER, pageOrder, MAX_TABLE_COLS, MAX_TABLE_ROWS } from '../components/report/ReportDocument';
 import { COPY, Lang, isBlank, wpsStats, protectionBudget, protRowKey } from '../components/report/reportCopy';
 import { PROFILE_FIELDS, PARTNER_FIELDS, fetchFields, draftSummary } from '../services/reportAI';
 import { fromClassic } from '../components/report/classicAdapter';
@@ -23,7 +23,7 @@ import ReportAssistant from '../components/report/ReportAssistant';
    ===================================================================== */
 
 type Source = 'auto' | 'ai' | 'user';
-type SecId = 'setup' | SectionKey;
+type SecId = 'setup' | SectionKey | PageKey;
 
 const UI = {
   en: {
@@ -59,6 +59,8 @@ const UI = {
     remitHint: 'In dirhams (AED). A USD figure is converted at 3.6725 in the report.',
     tableBtn: 'Insert a table (or edit the table where the cursor is)', tableBtnShort: 'Table', tableTitle: 'Table', tableCol: 'column', tableRow: 'row', tableHead: 'Heading', tableSave: 'Insert table', tableRemove: 'Remove table', tableLimit: (c: number, r: number) => `Up to ${c} columns and ${r} rows so it fits on the page. First row is the heading.`,
     pageTitle: 'Page title', pageTitleHint: 'Leave empty to use the standard title shown in grey. Changes this page and its line in the contents.', resetTitle: 'Use standard title',
+    pagesTitle: 'Pages & order', pagesHint: 'Move sections up or down, hide what you do not need, or add your own page. The contents page and section numbers follow this order.', pagesAdd: 'Add a page', pagesReset: 'Standard order', customTag: 'Custom',
+    customUntitled: 'Untitled page', customTitle: 'Page title', customTitlePh: 'e.g. Recruitment pilot — key figures', customIntro: 'Short intro line (optional)', optional: 'Optional', customContent: 'Content', customContentPh: 'Write anything: paragraphs, "- " bullets, sub-bullets, **bold**, and tables with the Table button.', customOnePage: 'One page in the report. If it does not fit, split it into two pages.', customImage: 'Picture (optional)', customCaption: 'Caption (optional)', customRemoveImage: 'Remove picture', customDelete: 'Delete this page', customDeleteConfirm: 'Delete this page and its content?',
     complaints: 'Labour complaints', complaintsYear: 'Complaints this year', complaintsResolved: 'Resolved so far',
     customKpis: 'Custom rows', customKpisHint: 'Your own indicators, added at the end of this table. Title and number are needed; % is optional (with a %, the coverage bar is shown too). Hide a row above to make room for more.', kpiTitle: 'Title', kpiValue: 'Number', kpiPct: '% (optional)', kpiLimit: 'The table is full. Hide or remove a row to add another.', kpiOver: 'Not shown: the table is full. Hide another row to show it.',
     wages: 'Median monthly wage (AED)', emirates: 'Workers by emirate', sectorsAll: 'Workers by sector', sectorsM: 'Workers by sector — MOHRE', sectorsI: 'Workers by sector — ICP',
@@ -107,6 +109,8 @@ const UI = {
     remitHint: 'بالدرهم الإماراتي. أي رقم بالدولار يُحوَّل في التقرير بسعر 3.6725.',
     tableBtn: 'إدراج جدول (أو تعديل الجدول عند موضع المؤشر)', tableBtnShort: 'جدول', tableTitle: 'جدول', tableCol: 'عمود', tableRow: 'صف', tableHead: 'عنوان', tableSave: 'إدراج الجدول', tableRemove: 'حذف الجدول', tableLimit: (c: number, r: number) => `بحد أقصى ${c} أعمدة و${r} صفوف حتى يتسع في الصفحة. الصف الأول هو العناوين.`,
     pageTitle: 'عنوان الصفحة', pageTitleHint: 'اتركه فارغاً لاستخدام العنوان الافتراضي الظاهر بالرمادي. يغيّر عنوان هذه الصفحة وسطرها في الفهرس.', resetTitle: 'العنوان الافتراضي',
+    pagesTitle: 'الصفحات وترتيبها', pagesHint: 'حرّك الأقسام للأعلى أو للأسفل، وأخفِ ما لا تحتاجه، أو أضف صفحة خاصة بك. يتبع الفهرس وأرقام الأقسام هذا الترتيب.', pagesAdd: 'إضافة صفحة', pagesReset: 'الترتيب الافتراضي', customTag: 'مخصصة',
+    customUntitled: 'صفحة بدون عنوان', customTitle: 'عنوان الصفحة', customTitlePh: 'مثال: المشروع التجريبي للاستقدام — أبرز الأرقام', customIntro: 'سطر تمهيدي قصير (اختياري)', optional: 'اختياري', customContent: 'المحتوى', customContentPh: 'اكتب ما تريد: فقرات، نقاط "- "، نقاط فرعية، **عريض**، وجداول عبر زر الجدول.', customOnePage: 'صفحة واحدة في التقرير. إذا لم يتسع المحتوى، قسّمه على صفحتين.', customImage: 'صورة (اختياري)', customCaption: 'تعليق على الصورة (اختياري)', customRemoveImage: 'حذف الصورة', customDelete: 'حذف هذه الصفحة', customDeleteConfirm: 'هل تريد حذف هذه الصفحة ومحتواها؟',
     complaints: 'الشكاوى العمالية', complaintsYear: 'الشكاوى هذا العام', complaintsResolved: 'تم حلها حتى الآن',
     customKpis: 'صفوف مخصصة', customKpisHint: 'مؤشرات تضيفها بنفسك في آخر هذا الجدول. العنوان والرقم مطلوبان، والنسبة اختيارية (عند إدخالها يظهر شريط التغطية). أخفِ صفاً أعلاه لإتاحة مساحة لصفوف أكثر.', kpiTitle: 'العنوان', kpiValue: 'الرقم', kpiPct: '% (اختياري)', kpiLimit: 'الجدول ممتلئ. أخفِ صفاً أو احذفه لإضافة آخر.', kpiOver: 'لن يظهر: الجدول ممتلئ. أخفِ صفاً آخر لإظهاره.',
     wages: 'وسيط الأجر الشهري (درهم)', emirates: 'العمال حسب الإمارة', sectorsAll: 'العمال حسب القطاع', sectorsM: 'العمال حسب القطاع — الوزارة', sectorsI: 'العمال حسب القطاع — الهوية',
@@ -156,7 +160,7 @@ const normalise = (raw: any): ReportData => {
     const sample = [out.country, out.capital, out.executiveSummary, ...(out.recentInteractions || []).map((i: any) => i.title)].join(' ');
     out.contentLanguage = /[\u0600-\u06FF]/.test(sample) ? 'ar' : (sample.trim() ? 'en' : undefined);
   }
-  ['recentInteractions', 'pointsOfDiscussion', 'previousAgreementsAndUpdates', 'bilateralAgreements', 'keyMessages', 'aiFields'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['recentInteractions', 'pointsOfDiscussion', 'previousAgreementsAndUpdates', 'bilateralAgreements', 'keyMessages', 'aiFields', 'customPages'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   return out as ReportData;
 };
 
@@ -606,6 +610,33 @@ export default function ReportBuilder() {
     setDirty(true);
   };
 
+  /* ---------- page order & custom pages ---------- */
+  const setOrder = (next: string[]) => { setData(prev => ({ ...prev, sectionOrder: next } as ReportData)); setDirty(true); };
+  const movePage = (k: string, dir: -1 | 1) => {
+    const cur = pageOrder(data as any) as string[];
+    const i = cur.indexOf(k), j = i + dir;
+    if (i < 0 || j < 0 || j >= cur.length) return;
+    const next = [...cur]; [next[i], next[j]] = [next[j], next[i]];
+    setOrder(next);
+  };
+  const addCustomPage = () => {
+    const id = uuidv4().slice(0, 8);
+    setData(prev => ({ ...prev, customPages: [...((prev as any).customPages || []), { id, title: '', intro: '', content: '' }], sectionOrder: [...(pageOrder(prev as any) as string[]), `custom:${id}`] } as ReportData));
+    setDirty(true);
+    setSection(`custom:${id}` as SecId);
+  };
+  const removeCustomPage = (id: string) => {
+    if (!window.confirm(ui.customDeleteConfirm)) return;
+    setData(prev => ({
+      ...prev,
+      customPages: ((prev as any).customPages || []).filter((c: any) => c.id !== id),
+      sectionOrder: (pageOrder(prev as any) as string[]).filter(k => k !== `custom:${id}`),
+      hiddenSections: ((prev as any).hiddenSections || []).filter((k: string) => k !== `custom:${id}`),
+    } as ReportData));
+    setDirty(true);
+    setSection('setup');
+  };
+
   /* ---------- AI ---------- */
   const runFetch = async (scope: 'profile' | 'partner') => {
     if (!data.country.trim()) { setError(ui.needCountry); return; }
@@ -748,18 +779,30 @@ export default function ReportBuilder() {
   const profilePaths = PROFILE_FIELDS.map(f => f.path);
   const partnerPaths = PARTNER_FIELDS.map(f => f.path);
 
-  const SECTIONS: { id: SecId; title: string; source: Source; icon: any; page?: string; done: string; ai?: number }[] = [
+  type SecDef = { id: SecId; title: string; source: Source; icon: any; page?: string; done: string; ai?: number };
+  const BASE_SECTIONS: SecDef[] = [
     { id: 'setup', title: ui.setup, source: 'user', icon: Settings2, done: `${count(['country', 'reportDate'])}/2` },
-    { id: 'summary', title: R.summary, source: 'auto', icon: LayoutDashboard, page: '1', done: data.executiveSummary?.trim() ? '✓' : '—', ai: aiIn(['executiveSummary', 'keyMessages']).length },
-    { id: 'profile', title: R.profile, source: 'ai', icon: Globe, page: '2', done: `${count(profilePaths)}/${profilePaths.length}`, ai: aiIn(profilePaths).length },
-    { id: 'uae', title: R.uaeWorkforce, source: 'user', icon: BarChart3, page: '3', done: `${count(['uaeWorkforceStats.mohre.totalPrivate.value', 'uaeWorkforceStats.mohre.totalDomestic.value', 'uaeWorkforceStats.icp.totalWorkers'])}/3` },
-    { id: 'partner', title: R.partnerWorkforce(data.country || '…'), source: 'ai', icon: Users, page: '4', done: `${count(partnerPaths)}/${partnerPaths.length}`, ai: aiIn(partnerPaths).length },
-    { id: 'agreements', title: R.agreements, source: 'user', icon: FileText, page: '5', done: String(data.bilateralAgreements.length) },
+    { id: 'summary', title: R.summary, source: 'auto', icon: LayoutDashboard, done: data.executiveSummary?.trim() ? '✓' : '—', ai: aiIn(['executiveSummary', 'keyMessages']).length },
+    { id: 'profile', title: R.profile, source: 'ai', icon: Globe, done: `${count(profilePaths)}/${profilePaths.length}`, ai: aiIn(profilePaths).length },
+    { id: 'uae', title: R.uaeWorkforce, source: 'user', icon: BarChart3, done: `${count(['uaeWorkforceStats.mohre.totalPrivate.value', 'uaeWorkforceStats.mohre.totalDomestic.value', 'uaeWorkforceStats.icp.totalWorkers'])}/3` },
+    { id: 'partner', title: R.partnerWorkforce(data.country || '…'), source: 'ai', icon: Users, done: `${count(partnerPaths)}/${partnerPaths.length}`, ai: aiIn(partnerPaths).length },
+    { id: 'agreements', title: R.agreements, source: 'user', icon: FileText, done: String(data.bilateralAgreements.length) },
     { id: 'relationship', title: R.relationship, source: 'user', icon: MessageSquare, done: String(data.recentInteractions.length) },
     { id: 'points', title: R.points, source: 'user', icon: ListChecks, done: String(data.pointsOfDiscussion.length) },
     { id: 'updates', title: R.updates, source: 'user', icon: History, done: String((data.previousAgreementsAndUpdates || []).length) },
     { id: 'delegations', title: R.delegations, source: 'user', icon: UserRound, done: String(data.delegations.partner.length + ((data as any).showUaeDelegation ? (data.delegations.uae || []).length : 0)) },
   ];
+  /* Sections follow the report's page order (setup first); custom pages appear where they are placed */
+  const customPages = (data as any).customPages || [];
+  const order = pageOrder(data as any);
+  let pageNo = 0;
+  const SECTIONS: SecDef[] = [BASE_SECTIONS[0], ...order.map(k => {
+    const def: SecDef = k.startsWith('custom:')
+      ? (() => { const cp = customPages.find((c: any) => `custom:${c.id}` === k); return { id: k, title: cp?.title?.trim() || ui.customUntitled, source: 'user' as Source, icon: FilePlus2, done: cp?.content?.trim() || cp?.imageUrl ? '✓' : '—' }; })()
+      : { ...BASE_SECTIONS.find(x => x.id === k)! };
+    def.page = hiddenSet.has(k) ? undefined : String(++pageNo);
+    return def;
+  })];
   const current = SECTIONS.find(s => s.id === section)!;
   const currentIdx = SECTIONS.findIndex(s => s.id === section);
 
@@ -767,6 +810,43 @@ export default function ReportBuilder() {
 
   /* ---------- section bodies ---------- */
   const renderSection = () => {
+    if (String(section).startsWith('custom:')) {
+      const id = String(section).slice(7);
+      const idx = customPages.findIndex((c: any) => c.id === id);
+      if (idx < 0) return null;
+      const cp = customPages[idx];
+      const base = `customPages.${idx}`;
+      return (
+        <div className="space-y-4">
+          <Card>
+            <div className="space-y-4">
+              <div><label className={labelCls}>{ui.customTitle}</label><input dir={contentDir} maxLength={90} className={inputCls} value={cp.title || ''} placeholder={ui.customTitlePh} onChange={e => update(`${base}.title`, e.target.value)} /></div>
+              <div><label className={labelCls}>{ui.customIntro}</label><input dir={contentDir} maxLength={200} className={inputCls} value={cp.intro || ''} placeholder={ui.optional} onChange={e => update(`${base}.intro`, e.target.value)} /></div>
+              <div>
+                <label className={labelCls}>{ui.customContent}</label>
+                <RichArea tables dir={contentDir} rows={12} value={cp.content || ''} onChange={v => update(`${base}.content`, v)} placeholder={ui.customContentPh} />
+                <p className="mt-1 text-[11px] text-slate-500">{ui.customOnePage}</p>
+              </div>
+            </div>
+          </Card>
+          <Card title={ui.customImage}>
+            <div className="flex flex-wrap items-start gap-4">
+              <label className="flex h-28 w-44 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400 hover:border-[#24527f] dark:border-slate-600 dark:bg-slate-800">
+                {cp.imageUrl ? <img src={cp.imageUrl} className="h-full w-full object-contain" alt="" /> : <><UploadCloud size={20} /><span className="mt-1">{ui.photo}</span></>}
+                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) readImage(f, u => update(`${base}.imageUrl`, u)); }} />
+              </label>
+              <div className="min-w-[200px] flex-1 space-y-2">
+                <input dir={contentDir} maxLength={160} className={inputCls} value={cp.imageCaption || ''} placeholder={ui.customCaption} onChange={e => update(`${base}.imageCaption`, e.target.value)} />
+                {cp.imageUrl && <button type="button" onClick={() => update(`${base}.imageUrl`, '')} className="text-xs font-semibold text-red-600 hover:underline">{ui.customRemoveImage}</button>}
+              </div>
+            </div>
+          </Card>
+          <div className="flex justify-end">
+            <button type="button" onClick={() => removeCustomPage(id)} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-900/20"><Trash2 size={15} />{ui.customDelete}</button>
+          </div>
+        </div>
+      );
+    }
     switch (section) {
       case 'setup':
         return (
@@ -785,6 +865,32 @@ export default function ReportBuilder() {
                 <div className="md:col-span-2"><Field path="countryOfficialName" label={ui.officialName} placeholder={lang === 'ar' ? 'جمهورية كينيا' : 'Republic of Kenya'} /></div>
                 <Field path="reportDate" label={ui.date} type="date" />
                 <Field path="reportMonthYear" label={ui.asOf} placeholder={lang === 'ar' ? 'سبتمبر 2026' : 'September 2026'} />
+              </div>
+            </Card>
+            <Card title={ui.pagesTitle}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="max-w-md text-xs text-slate-500">{ui.pagesHint}</p>
+                <div className="flex items-center gap-2">
+                  {(data as any).sectionOrder?.length > 0 && <button type="button" onClick={() => setOrder([...DEFAULT_ORDER, ...customPages.map((c: any) => `custom:${c.id}`)])} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><RotateCcw size={13} />{ui.pagesReset}</button>}
+                  <button type="button" data-add-page onClick={addCustomPage} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0d2c4f] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#24527f]"><FilePlus2 size={15} />{ui.pagesAdd}</button>
+                </div>
+              </div>
+              <div data-page-order className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                {SECTIONS.slice(1).map((sec, i, arr) => {
+                  const k = String(sec.id); const off = hiddenSet.has(k); const isCustom = k.startsWith('custom:');
+                  return (
+                    <div key={k} className={`flex items-center gap-2 px-2.5 py-2 ${off ? 'bg-slate-50 dark:bg-slate-800/40' : ''}`}>
+                      <span className="w-6 text-center text-xs font-bold text-slate-400">{sec.page || '–'}</span>
+                      <sec.icon size={15} className={`shrink-0 ${off ? 'text-slate-300' : 'text-[#24527f] dark:text-sky-300'}`} />
+                      <button type="button" onClick={() => setSection(sec.id)} className={`min-w-0 flex-1 truncate text-start text-sm font-semibold hover:underline ${off ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>{sec.title}</button>
+                      {isCustom && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{ui.customTag}</span>}
+                      <button type="button" aria-label={ui.moveUp} disabled={i === 0} onClick={() => movePage(k, -1)} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-slate-800"><ChevronUp size={16} /></button>
+                      <button type="button" aria-label={ui.moveDown} disabled={i === arr.length - 1} onClick={() => movePage(k, 1)} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-slate-800"><ChevronDown size={16} /></button>
+                      <Switch on={!off} onClick={() => toggleSection(k)} label={`${ui.showBlock}: ${sec.title}`} />
+                      {isCustom ? <button type="button" aria-label={ui.customDelete} onClick={() => removeCustomPage(k.slice(7))} className="rounded p-1 text-slate-400 hover:text-red-600"><Trash2 size={15} /></button> : <span className="w-[23px]" />}
+                    </div>
+                  );
+                })}
               </div>
             </Card>
             <Card title={ui.flag} right={
