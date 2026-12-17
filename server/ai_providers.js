@@ -62,7 +62,14 @@ export async function callCompass(p, input) {
   const { prompt, system, schema } = input;
   if (!p?.apiKey) throw new Error('Core42 Compass has no API key.');
   const messages = Array.isArray(input.messages) && input.messages.length
-    ? input.messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content ?? '') }))
+    ? input.messages.map(m => {
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      // pictures attached in the chat (screenshots, scanned pages): sent to Compass as image parts
+      const imgs = role === 'user' && Array.isArray(m.images) ? m.images.filter(u => typeof u === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(u) && u.length < 6e6).slice(0, 6) : [];
+      return imgs.length
+        ? { role, content: [{ type: 'text', text: String(m.content ?? '') }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] }
+        : { role, content: String(m.content ?? '') };
+    })
     : [{ role: 'user', content: String(prompt ?? '') }];
   const jsonRule = schema
     ? `Respond with a single JSON object only — no markdown, no code fences, no text before or after it. It must match this JSON Schema:\n${JSON.stringify(toJsonSchema(schema))}`
@@ -80,7 +87,11 @@ export async function callCompass(p, input) {
   let res = await send(schema ? { ...body, response_format: { type: 'json_object' } } : body);
   if (!res.ok && schema && res.status === 400) res = await send(body);                 // model without JSON mode
   if (!res.ok && res.status === 400) { const { temperature: _t, ...noTemp } = body; res = await send(noTemp); } // model without temperature
-  if (!res.ok) throw await httpError(res);
+  if (!res.ok) {
+    const e = await httpError(res);
+    if (messages.some(m => Array.isArray(m.content))) e.message += ' — The chosen Compass model may not read pictures; pick one that does (e.g. gpt-4o) in Settings > AI (Compass), or attach the file as PDF/Word/Excel text.';
+    throw e;
+  }
   const j = await res.json();
   const text = j.choices?.[0]?.message?.content || '';
   return { text: schema ? stripFences(text) : text };

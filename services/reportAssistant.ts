@@ -10,6 +10,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ReportData } from '../types';
 import { PROFILE_FIELDS, PARTNER_FIELDS } from './reportAI';
 import { aiContext } from './aiProviders';
+import { Attachment } from './fileExtract';
 import { MOU } from '../types_mou';
 import { TRACKER_OPS, TrackerOp, UPDATE_TYPES, MOU_STATUSES, MOU_TYPES } from './mouTracker';
 
@@ -252,7 +253,7 @@ export function applyChanges(data: ReportData, changes: Change[]): { next: Repor
 }
 
 /* ---------- the conversation ---------- */
-export interface ChatMsg { role: 'user' | 'assistant'; content: string; changes?: Change[]; applied?: boolean; error?: boolean; sources?: { title: string; url: string; publisher: string }[] }
+export interface ChatMsg { role: 'user' | 'assistant'; content: string; changes?: Change[]; applied?: boolean; error?: boolean; sources?: { title: string; url: string; publisher: string }[]; files?: Attachment[] }
 
 /* A question about current / official figures: the server reads public web data first (one-way, only the country name goes out) */
 const WANTS_WEB = /(latest|current|recent|today|official|statistic|figure|data|population|gdp|inflation|unemploy|wage|labou?r force|search|look ?up|find|web|online|أحدث|حالي|الحالية|رسمي|إحصائ|أرقام|بيانات|ابحث|بحث|السكان|الناتج|التضخم|البطالة|الأجور|القوى العاملة)/i;
@@ -285,6 +286,7 @@ Rules:
 - Rich text fields may use "- " bullets, "  - " sub-bullets, **bold**, and simple tables as "| a | b |" rows (first row = headings, max 4 columns and 8 rows).
 - To fill or replace a single field use action "set". To add a new entry to a list use "add". To change an existing list entry use "edit" with its 0-based index (give the full updated item).
 - Do not repeat entries that already exist; prefer "edit" for them. Respect the list limits.
+- When the user attaches files (documents, spreadsheets, PDFs, pictures), read them carefully and propose changes for every figure or fact in them that belongs in the report (e.g. workforce numbers, wages, agreements, meeting outcomes). In each change summary say where the value came from (file name, and sheet/page/table if known). If a figure in a file differs from what the report has, propose the update and mention the old value. Never guess values that are not in the files.
 - "reply" is a short message to the user (1-3 sentences) in the language the user writes in, saying what you propose or what you need.
 - Each change has a one-line "summary" in the user's language, and "valueJson": the value as a JSON string (a string, number, boolean, array or object as the field needs).
 
@@ -325,15 +327,23 @@ const RESPONSE_SCHEMA = {
 };
 
 export async function askAssistant(history: ChatMsg[], data: ReportData, contentLang: Lang, uiLang: Lang, apiKey: string, mous: MOU[] = []): Promise<{ reply: string; changes: Change[]; provider?: string; sources?: ChatMsg['sources'] }> {
-  const messages = history.filter(m => !m.error).slice(-12).map(m => ({
-    role: m.role,
-    content: m.role === 'assistant' && m.changes?.length ? `${m.content}\n[Proposed changes: ${m.changes.map(c => `${c.action} ${c.path}${c.index !== undefined ? `#${c.index}` : ''}`).join(', ')}${m.applied ? ' — applied by the user' : ''}]` : m.content,
-  }));
+  const kept = history.filter(m => !m.error).slice(-12);
+  const lastUser = kept.map(m => m.role).lastIndexOf('user');
+  const messages = kept.map((m, i) => {
+    let content = m.role === 'assistant' && m.changes?.length ? `${m.content}\n[Proposed changes: ${m.changes.map(c => `${c.action} ${c.path}${c.index !== undefined ? `#${c.index}` : ''}`).join(', ')}${m.applied ? ' — applied by the user' : ''}]` : m.content;
+    // attached files: full text with the newest message, a shorter excerpt for earlier ones; pictures only with the newest
+    (m.files || []).forEach(f => {
+      if (f.text) content += `\n\n[Attached file: ${f.name}${f.note ? ` (${f.note})` : ''}]\n${i === lastUser ? f.text : `${f.text.slice(0, 3000)}${f.text.length > 3000 ? '\n…(earlier attachment, shortened)' : ''}`}`;
+      else if (f.images?.length) content += `\n\n[Attached picture${f.images.length > 1 ? 's' : ''}: ${f.name}${f.note ? ` (${f.note})` : ''}${i === lastUser ? '' : ' — shown earlier'}]`;
+    });
+    const images = i === lastUser ? (m.files || []).flatMap(f => f.images || []).slice(0, 6) : [];
+    return { role: m.role, content, ...(images.length ? { images } : {}) };
+  });
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      ...aiContext('chat'),
+      ...aiContext(kept[lastUser]?.files?.length ? 'chat + file' : 'chat'),
       ...(data.country?.trim() && WANTS_WEB.test(history.filter(m => m.role === 'user').pop()?.content || '') ? { web: { country: data.country, topic: 'all' } } : {}),
       system: systemPrompt(data, contentLang, mous),
       messages,
