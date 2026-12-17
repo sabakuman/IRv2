@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { MockService } from '../services/mockService';
 import { useLanguage } from '../context/LanguageContext';
-import { LogOut, Home, FileText, Settings, Globe, Menu, Users, ShieldAlert, FileClock, Mail, Calendar, ChevronRight, ChevronLeft } from 'lucide-react';
+import { LogOut, Home, FileText, Settings, Globe, Menu, Users, ShieldAlert, FileClock, Mail, Calendar, ChevronRight, ChevronLeft, FolderOpen } from 'lucide-react';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { format, isPast, isFuture, parseISO } from 'date-fns';
 
@@ -83,6 +83,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           <div className="mb-2 px-4 text-xs font-semibold text-blue-300 uppercase tracking-wider">{language === 'ar' ? 'عام' : 'General'}</div>
           <NavItem icon={Home} label={t('dashboard')} path="/dashboard" />
           <NavItem icon={FileText} label={t('reports')} path="/reports" />
+          <NavItem icon={FolderOpen} label={language === 'ar' ? 'ملفات الدول' : 'Country files'} path="/countries" />
           <NavItem icon={Globe} label={t('mouTracker')} path="/mous" />
           {/* Letter Log hidden from the menu (data kept; still reachable at #/letters) */}
           <NavItem icon={Settings} label={t('settings')} path="/account" />

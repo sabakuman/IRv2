@@ -391,7 +391,8 @@ export default function ReportDocument({ report, lang, onOverflow }: Props) {
   const interactions = [...data.recentInteractions].sort(byDateDesc);
   const points = data.pointsOfDiscussion || [];
   const updates = data.previousAgreementsAndUpdates || [];
-  const agreements = [...data.bilateralAgreements].sort(byDateDesc);
+  // MoUs picked from the MOU tracker (snapshot saved with the report) + agreements typed or fetched for this report
+  const agreements = [...(((data as any).trackerAgreements || []) as any[]), ...data.bilateralAgreements].sort(byDateDesc);
   // An agreement with no side saved is MOHRE (the builder shows it as MOHRE; the classic wizard never asked)
   const agrParty = (a: any) => a.party || 'mohre';
   const activeAgreements = agreements.filter(a => agreementStatus(a).cls === 'ok' && agrParty(a) === 'mohre').length;

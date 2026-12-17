@@ -15,6 +15,7 @@ import AdminUsers from './pages/AdminUsers';
 import AdminLogs from './pages/AdminLogs';
 import Settings from './pages/Settings';
 import LetterLogList from './pages/LetterLogList';
+import CountryFiles from './pages/CountryFiles';
 import MOUTracker from './pages/MOUTracker';
 import MOUDetail from './pages/MOUDetail';
 import MOUWizard from './pages/MOUWizard';
@@ -65,6 +66,8 @@ const AppRoutes = () => {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="reports" element={<ReportsList />} />
+        <Route path="countries" element={<CountryFiles />} />
+        <Route path="countries/:country" element={<CountryFiles />} />
         <Route path="letters" element={<LetterLogList />} />
         <Route path="mous" element={<MOUTracker />} />
         <Route path="mou/new" element={<MOUWizard />} />

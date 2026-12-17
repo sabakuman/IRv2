@@ -11,6 +11,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { initAIProviders, createAIProviderRoutes, resolveProvider, callProvider } from './server/ai_providers.js';
 import { initAuth, createAuthRoutes } from './server/auth.js';
+import { initRecords, createRecordsRoutes, aiGate, logAI } from './server/records.js';
 
 // SQLite requires CommonJS import style in some environments
 const require = createRequire(import.meta.url);
@@ -39,6 +40,7 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
     initializeMOUDatabase(db);
     initAIProviders(db);
     initAuth(db);
+    initRecords(db);
   }
 });
 
@@ -162,19 +164,26 @@ app.post('/api/ai/generate', async (req, res) => {
   let { prompt, model, config, providerId, system, messages } = req.body;
   const userApiKey = req.headers['x-user-apikey'];
 
+  // Privacy controls: AI switched off, or a confidential report → nothing is sent anywhere
+  const gate = await aiGate(db, req);
+  if (!gate.ok) { await logAI(db, req, { provider: '', outcome: `blocked:${gate.code}` }); return res.status(gate.status).json({ error: gate.error, code: gate.code }); }
+
   // A connected provider (chosen by the user, or the default one) handles the request
   try {
     const provider = await resolveProvider(db, providerId);
     if (provider) {
       console.log(`[AI PROXY] ${provider.kind} provider "${provider.name}" (${provider.model || 'deployment'})`);
       const out = await callProvider(provider, { prompt, system, messages, schema: config?.responseSchema, temperature: config?.temperature });
+      await logAI(db, req, { provider: provider.name, outcome: out.text ? 'ok' : 'empty' });
       if (!out.text) return res.status(500).json({ error: `${provider.name} returned no content.` });
       return res.json({ text: out.text, provider: provider.name });
     }
   } catch (error) {
     console.error('[AI PROXY ERROR]:', error);
+    await logAI(db, req, { provider: providerId || 'default', outcome: 'error' });
     return res.status(error.status && error.status < 500 ? 400 : 500).json({ error: error.message || 'The AI provider returned an error.' });
   }
+  await logAI(db, req, { provider: userApiKey ? 'Gemini (personal key)' : 'Gemini (built-in)', outcome: 'ok' });
 
   // Built-in Gemini (server GEMINI_API_KEY, or the user's personal key): chat history and system text supported too
   if (Array.isArray(messages) && messages.length) {
@@ -376,25 +385,8 @@ app.get('/api/reports/:id', (req, res) => {
   });
 });
 
-app.post('/api/reports', (req, res) => {
-  const { id, userId, title, status, updatedAt, data } = req.body;
-  db.run("INSERT OR REPLACE INTO reports (id, userId, title, status, updatedAt, data) VALUES (?, ?, ?, ?, ?, ?)", 
-    [id, userId, title, status, updatedAt, JSON.stringify(data)], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
-
-app.delete('/api/reports/:id', (req, res) => {
-  const userRole = req.headers['x-user-role'];
-  if (userRole !== 'admin') {
-    return res.status(403).json({ error: 'Permission denied. Only admins can delete reports.' });
-  }
-  db.run("DELETE FROM reports WHERE id = ?", [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
+// Save / delete (to bin) / next round / AI settings — server/records.js
+createRecordsRoutes(app, db);
 
 // --- LETTER LOG API ---
 app.get('/api/letters', (req, res) => {

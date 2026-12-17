@@ -63,3 +63,16 @@ export const AIProviders = {
     return res.ok ? j : { ok: false, error: j.error || `Request failed (${res.status})` };
   },
 };
+
+/* Which report the builder is working on: sent with every AI request so the server can refuse
+   a report marked "Confidential — no AI" and log the request against it. */
+let currentReportId = '';
+export const setAIReport = (id: string) => { currentReportId = id || ''; };
+export const aiContext = (purpose: string) => ({ reportId: currentReportId || undefined, purpose });
+
+/* App-wide AI switch (admins turn it off in Settings) */
+export const AppSettings = {
+  get: async (): Promise<{ aiEnabled: boolean }> => { try { const r = await fetch('/api/app-settings'); return r.ok ? r.json() : { aiEnabled: true }; } catch { return { aiEnabled: true }; } },
+  setAI: async (aiEnabled: boolean): Promise<{ aiEnabled: boolean }> => json(await fetch('/api/app-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aiEnabled }) })),
+  log: async (): Promise<any[]> => json(await fetch('/api/ai/log')),
+};
