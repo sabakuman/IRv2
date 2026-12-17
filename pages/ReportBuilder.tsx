@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import CountryFileSuggest from '../components/report/CountryFileSuggest';
+import { normTitle } from '../services/countryFile';
 import {
   ArrowLeft, Save, Sparkles, Loader2, Eye, EyeOff, FileDown, CheckCircle2, Check, Plus, Trash2, ChevronUp, ChevronDown,
   AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff, History as HistoryIcon, MoreHorizontal,
@@ -593,7 +595,8 @@ export default function ReportBuilder() {
   const [reportId, setReportId] = useState<string>(id || `r-${uuidv4().slice(0, 8)}`);
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState<'draft' | 'completed'>('draft');
-  const [data, setData] = useState<ReportData>(() => normalise({ ...EMPTY_REPORT_DATA, contentLanguage: uiLang }));
+  const [params] = useSearchParams();
+  const [data, setData] = useState<ReportData>(() => normalise({ ...EMPTY_REPORT_DATA, contentLanguage: uiLang, ...(!id && params.get('country') ? { country: params.get('country')! } : {}) }));
   const [loading, setLoading] = useState(!!id);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -790,7 +793,10 @@ export default function ReportBuilder() {
     setTimeout(() => setSaving('idle'), 1500);
   };
   /* ---------- MOU tracker in the report ---------- */
-  const countryMous = useMemo(() => trackerForCountry(allMous, data.country, data.countryOfficialName || ''), [allMous, data.country, data.countryOfficialName]);
+  /* a tracker MoU with the same title as one typed in this report (e.g. synced from it) is not shown twice */
+  const manualAgreementKeys = useMemo(() => new Set(data.bilateralAgreements.map(a => normTitle(a.title)).filter(Boolean)), [data.bilateralAgreements]);
+  const countryMous = useMemo(() => trackerForCountry(allMous, data.country, data.countryOfficialName || '')
+    .filter(m => !manualAgreementKeys.has(normTitle(m.title_en || '')) && !manualAgreementKeys.has(normTitle(m.title_ar || ''))), [allMous, data.country, data.countryOfficialName, manualAgreementKeys]);
   useEffect(() => {
     if (loading || (data as any).frozen) return;               // closed rounds keep the MoUs they showed
     const next = shownTracker(countryMous, (data as any).trackerSelection, lang);
@@ -1282,6 +1288,9 @@ export default function ReportBuilder() {
 
       case 'points':
         return (
+          <>
+          {!frozen && <CountryFileSuggest country={data.country} reportId={reportId} mode="points" uiLang={uiLang} existing={data.pointsOfDiscussion.map(p => p.title)}
+            onAdd={rows => update('pointsOfDiscussion', [...data.pointsOfDiscussion, ...rows])} />}
           <ListEditor ui={ui} items={data.pointsOfDiscussion} onChange={v => update('pointsOfDiscussion', v)} addLabel={ui.addPoint} emptyText={ui.empty}
             make={() => ({ id: uuidv4(), title: '', content: '' })}
             render={(it, set) => (
@@ -1290,6 +1299,7 @@ export default function ReportBuilder() {
                 <div><label className={labelCls}>{ui.content}</label><RichArea tables dir={contentDir} rows={4} value={it.content} onChange={v => set({ content: v })} /></div>
               </div>
             )} />
+          </>
         );
 
       case 'updates':
@@ -1304,6 +1314,8 @@ export default function ReportBuilder() {
             </div>
             <p className="mt-1 text-[11px] text-slate-500">{ui.pageTitleHint}</p>
           </div>
+          {!frozen && <CountryFileSuggest country={data.country} reportId={reportId} mode="agreed" uiLang={uiLang} existing={(data.previousAgreementsAndUpdates || []).map(p => p.title)}
+            onAdd={rows => update('previousAgreementsAndUpdates', [...(data.previousAgreementsAndUpdates || []), ...rows])} />}
           <ListEditor ui={ui} items={data.previousAgreementsAndUpdates || []} onChange={v => update('previousAgreementsAndUpdates', v)} addLabel={ui.addUpdate} emptyText={ui.empty}
             make={() => ({ id: uuidv4(), title: '', content: '', status: 'pending' as const })}
             render={(it, set) => (
@@ -1372,6 +1384,8 @@ export default function ReportBuilder() {
           <div className="space-y-5">
             <div>
             <h3 className="mb-3 text-[15px] font-bold text-[#0d2c4f] dark:text-white">{R.partnerDelegation(data.country || '…')}</h3>
+          {!frozen && <CountryFileSuggest country={data.country} reportId={reportId} mode="contacts" uiLang={uiLang} existing={data.delegations.partner.map(d => d.name)}
+            onAdd={rows => update('delegations.partner', [...data.delegations.partner, ...rows])} />}
           <ListEditor ui={ui} items={data.delegations.partner} onChange={v => update('delegations.partner', v)} addLabel={ui.addMember} emptyText={ui.empty}
             make={() => ({ id: uuidv4(), name: '', title: '', imageUrl: '', bio: '', metBefore: false, metWhen: '', metShow: true })}
             render={(d, set) => (

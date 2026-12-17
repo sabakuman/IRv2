@@ -12,6 +12,8 @@ import { GoogleGenAI } from '@google/genai';
 import { initAIProviders, createAIProviderRoutes, resolveProvider, callProvider } from './server/ai_providers.js';
 import { initAuth, createAuthRoutes } from './server/auth.js';
 import { initRecords, createRecordsRoutes, aiGate, logAI } from './server/records.js';
+import { initCountryFiles, createCountryFileRoutes } from './server/countryfile.js';
+import { initMouSync, createMouSyncRoutes } from './server/mousync.js';
 
 // SQLite requires CommonJS import style in some environments
 const require = createRequire(import.meta.url);
@@ -41,6 +43,8 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
     initAIProviders(db);
     initAuth(db);
     initRecords(db);
+    initCountryFiles(db);
+    initMouSync(db);
   }
 });
 
@@ -387,6 +391,8 @@ app.get('/api/reports/:id', (req, res) => {
 
 // Save / delete (to bin) / next round / AI settings — server/records.js
 createRecordsRoutes(app, db);
+createCountryFileRoutes(app, db);
+createMouSyncRoutes(app, db);
 
 // --- LETTER LOG API ---
 app.get('/api/letters', (req, res) => {
