@@ -13,7 +13,7 @@ import { MockService } from '../services/mockService';
 import { EMPTY_REPORT_DATA, Report, ReportData } from '../types';
 import ReportDocument, { SectionKey, PageKey, DEFAULT_ORDER, pageOrder, MAX_TABLE_COLS, MAX_TABLE_ROWS } from '../components/report/ReportDocument';
 import { COPY, Lang, isBlank, wpsStats, protectionBudget, protRowKey } from '../components/report/reportCopy';
-import { PROFILE_FIELDS, PARTNER_FIELDS, fetchFields, draftSummary } from '../services/reportAI';
+import { PROFILE_FIELDS, PARTNER_FIELDS, fetchFields, draftSummary, WebSource } from '../services/reportAI';
 import { fromClassic } from '../components/report/classicAdapter';
 import ReportAssistant from '../components/report/ReportAssistant';
 import { setAIReport, AppSettings } from '../services/aiProviders';
@@ -35,7 +35,7 @@ type SecId = 'setup' | SectionKey | PageKey;
 const UI = {
   en: {
     back: 'Reports', untitled: 'Untitled report', draft: 'Draft', completed: 'Completed', pageN: (n: string) => `Page ${n}`, save: 'Save draft', saving: 'Saving…', saved: 'Saved', unsaved: 'Unsaved changes',
-    complete: 'Mark complete', more: 'More actions', sectionsLbl: 'Sections', ready: (a: number, b: number) => `${a} of ${b} ready`, pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
+    complete: 'Mark complete', more: 'More actions', webSources: 'Public sources read', sectionsLbl: 'Sections', ready: (a: number, b: number) => `${a} of ${b} ready`, pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
     src: { auto: 'Built from report', ai: 'AI-fetched', user: 'Your input' } as Record<Source, string>,
     srcHint: {
       auto: 'Figures are calculated from the other sections. Write the summary yourself or draft it with AI.',
@@ -101,7 +101,7 @@ const UI = {
   },
   ar: {
     back: 'التقارير', untitled: 'تقرير بدون عنوان', draft: 'مسودة', completed: 'معتمد', pageN: (n: string) => `الصفحة ${n}`, save: 'حفظ كمسودة', saving: 'جارٍ الحفظ…', saved: 'تم الحفظ', unsaved: 'تغييرات غير محفوظة',
-    complete: 'اعتماد التقرير', more: 'إجراءات أخرى', sectionsLbl: 'الأقسام', ready: (a: number, b: number) => `${a} من ${b} جاهزة`, pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
+    complete: 'اعتماد التقرير', more: 'إجراءات أخرى', webSources: 'المصادر العامة المستخدمة', sectionsLbl: 'الأقسام', ready: (a: number, b: number) => `${a} من ${b} جاهزة`, pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
     src: { auto: 'من بيانات التقرير', ai: 'بالذكاء الاصطناعي', user: 'إدخال المستخدم' } as Record<Source, string>,
     srcHint: {
       auto: 'تُحسب الأرقام من الأقسام الأخرى. اكتب الملخص بنفسك أو استعن بالذكاء الاصطناعي لصياغة مسودة.',
@@ -705,9 +705,10 @@ export default function ReportBuilder() {
     try {
       const fields = scope === 'profile' ? PROFILE_FIELDS : PARTNER_FIELDS;
       const topic = scope === 'profile' ? 'country profile, economy, bilateral trade with the UAE and education' : 'labour market, wages, outward labour migration and skills';
-      const result = await fetchFields(data.country, fields, lang, user?.apiKey || '', topic);
+      let sources: WebSource[] = [];
+      const result = await fetchFields(data.country, fields, lang, user?.apiKey || '', topic, s => { sources = s; });
       setData(prev => {
-        let next: any = prev;
+        let next: any = { ...prev, webSources: { ...((prev as any).webSources || {}), [scope]: { at: new Date().toISOString(), sources } } };
         const flagged = new Set(prev.aiFields || []);
         Object.entries(result).forEach(([path, v]) => {
           const cur = getIn(prev, path);
@@ -1646,6 +1647,10 @@ export default function ReportBuilder() {
                     {busy === current.id ? ui.fetching : (current.done.startsWith('0/') ? ui.fetchAI : ui.refetchAI)}
                   </button>
                   {sectionAi.length > 0 && <button type="button" onClick={() => verify(sectionAi)} className="text-xs font-semibold text-amber-700 hover:underline">{ui.verifyAll} ({sectionAi.length})</button>}
+                  {(() => { const ws = (data as any).webSources?.[current.id]; return ws?.sources?.length ? (
+                    <div data-web-sources className="max-w-[280px] text-end text-[11px] leading-snug text-slate-500">
+                      {ui.webSources}: {ws.sources.map((s: WebSource, i: number) => <React.Fragment key={s.url}>{i > 0 && ', '}<a href={s.url} target="_blank" rel="noreferrer" className="text-[#24527f] hover:underline">{s.publisher === 'Wikipedia' ? s.title.replace('Wikipedia — ', 'Wikipedia: ') : s.publisher}</a></React.Fragment>)}
+                    </div>) : null; })()}
                 </div>
               )}
               </div>

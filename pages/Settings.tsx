@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { MockService } from '../services/mockService';
 import Initials from '../components/ui/Initials';
 import CompassCard from '../components/CompassCard';
+import WebLookupsCard from '../components/WebLookupsCard';
 import { User, KeyRound, MonitorSmartphone, Languages, Sparkles, ShieldCheck, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, Users, Archive, FileClock, ArrowRight, Save } from 'lucide-react';
 
 type Sec = 'profile' | 'password' | 'devices' | 'language' | 'ai' | 'admin';
@@ -169,6 +170,7 @@ export default function Settings() {
 
           <Section id="ai" icon={Sparkles} title={t.nav.ai} lede={t.aiLede}>
             <CompassCard />
+            <WebLookupsCard />
           </Section>
 
           {isAdmin && (

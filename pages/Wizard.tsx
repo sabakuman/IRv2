@@ -307,7 +307,7 @@ export default function Wizard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt,
-              ...aiContext('classic-wizard'),
+              ...aiContext('classic-wizard'), ...(data.country ? { web: { country: data.country, topic: 'all' } } : {}),
           config
         })
       });
@@ -380,7 +380,7 @@ export default function Wizard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt,
-              ...aiContext('classic-wizard'),
+              ...aiContext('classic-wizard'), ...(data.country ? { web: { country: data.country, topic: 'all' } } : {}),
           config
         })
       });
@@ -425,7 +425,7 @@ export default function Wizard() {
          headers: { 'Content-Type': 'application/json' },
          body: JSON.stringify({
            prompt,
-              ...aiContext('classic-wizard'),
+              ...aiContext('classic-wizard'), ...(data.country ? { web: { country: data.country, topic: 'all' } } : {}),
            config
          })
        });

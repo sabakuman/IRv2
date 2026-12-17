@@ -84,7 +84,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
       const r = await askAssistant(history, data, contentLang, uiLang, apiKey, trackerMous);
       if (r.provider) setProvider(r.provider);
       setMsgs(m => {
-        const next = [...m, { role: 'assistant' as const, content: r.reply || (r.changes.length ? '' : t.none), changes: r.changes }];
+        const next = [...m, { role: 'assistant' as const, content: r.reply || (r.changes.length ? '' : t.none), changes: r.changes, sources: r.sources }];
         setPicked(p => ({ ...p, [next.length - 1]: r.changes.map(() => true) }));
         return next;
       });
@@ -163,6 +163,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
             ) : (
               <div key={i} className="space-y-2">
                 {m.content && <div className={`max-w-[95%] whitespace-pre-wrap rounded-2xl rounded-es-sm px-3.5 py-2 text-sm ${m.error ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200' : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'}`}>{m.content}</div>}
+                {!!m.sources?.length && <div data-chat-sources className="max-w-[95%] text-[11px] text-slate-500">{uiLang === 'ar' ? 'مصادر عامة:' : 'Public sources:'} {m.sources.map((s, k) => <React.Fragment key={s.url}>{k > 0 && ', '}<a href={s.url} target="_blank" rel="noreferrer" className="text-[#24527f] hover:underline">{s.publisher === 'Wikipedia' ? s.title.replace('Wikipedia — ', 'Wikipedia: ') : s.publisher}</a></React.Fragment>)}</div>}
                 {!!m.changes?.length && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-2.5 dark:border-amber-800/60 dark:bg-amber-900/10">
                     <div className="space-y-1.5">

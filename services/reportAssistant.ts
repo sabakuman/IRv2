@@ -252,7 +252,10 @@ export function applyChanges(data: ReportData, changes: Change[]): { next: Repor
 }
 
 /* ---------- the conversation ---------- */
-export interface ChatMsg { role: 'user' | 'assistant'; content: string; changes?: Change[]; applied?: boolean; error?: boolean }
+export interface ChatMsg { role: 'user' | 'assistant'; content: string; changes?: Change[]; applied?: boolean; error?: boolean; sources?: { title: string; url: string; publisher: string }[] }
+
+/* A question about current / official figures: the server reads public web data first (one-way, only the country name goes out) */
+const WANTS_WEB = /(latest|current|recent|today|official|statistic|figure|data|population|gdp|inflation|unemploy|wage|labou?r force|search|look ?up|find|web|online|أحدث|حالي|الحالية|رسمي|إحصائ|أرقام|بيانات|ابحث|بحث|السكان|الناتج|التضخم|البطالة|الأجور|القوى العاملة)/i;
 
 const trimDeep = (v: any, max = 220): any => {
   if (typeof v === 'string') return v.length > max ? `${v.slice(0, max)}…` : v;
@@ -321,7 +324,7 @@ const RESPONSE_SCHEMA = {
   },
 };
 
-export async function askAssistant(history: ChatMsg[], data: ReportData, contentLang: Lang, uiLang: Lang, apiKey: string, mous: MOU[] = []): Promise<{ reply: string; changes: Change[]; provider?: string }> {
+export async function askAssistant(history: ChatMsg[], data: ReportData, contentLang: Lang, uiLang: Lang, apiKey: string, mous: MOU[] = []): Promise<{ reply: string; changes: Change[]; provider?: string; sources?: ChatMsg['sources'] }> {
   const messages = history.filter(m => !m.error).slice(-12).map(m => ({
     role: m.role,
     content: m.role === 'assistant' && m.changes?.length ? `${m.content}\n[Proposed changes: ${m.changes.map(c => `${c.action} ${c.path}${c.index !== undefined ? `#${c.index}` : ''}`).join(', ')}${m.applied ? ' — applied by the user' : ''}]` : m.content,
@@ -331,6 +334,7 @@ export async function askAssistant(history: ChatMsg[], data: ReportData, content
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...aiContext('chat'),
+      ...(data.country?.trim() && WANTS_WEB.test(history.filter(m => m.role === 'user').pop()?.content || '') ? { web: { country: data.country, topic: 'all' } } : {}),
       system: systemPrompt(data, contentLang, mous),
       messages,
       config: { responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0.2 },
@@ -345,6 +349,6 @@ export async function askAssistant(history: ChatMsg[], data: ReportData, content
     const m = text.match(/\{[\s\S]*\}/);
     try { out = m ? JSON.parse(m[0]) : null; } catch { out = null; }
   }
-  if (!out) return { reply: text || (uiLang === 'ar' ? 'لم أتمكن من فهم الرد.' : 'I could not read the reply.'), changes: [], provider: json.provider };
-  return { reply: str(out.reply), changes: validateChanges(out.changes, data, contentLang, mous), provider: json.provider };
+  if (!out) return { reply: text || (uiLang === 'ar' ? 'لم أتمكن من فهم الرد.' : 'I could not read the reply.'), changes: [], provider: json.provider, sources: json.sources };
+  return { reply: str(out.reply), changes: validateChanges(out.changes, data, contentLang, mous), provider: json.provider, sources: json.sources };
 }
