@@ -21,7 +21,7 @@ export default function AdminLogs() {
   return (
     <div className="space-y-6 animate-in fade-in">
       <div>
-        <h1 className="text-2xl font-serif font-bold text-primary-dark">System Logs</h1>
+        <h1 className="text-2xl font-bold text-primary-dark">System Logs</h1>
         <p className="text-muted-foreground">Audit trail of all user activities and security events.</p>
       </div>
 

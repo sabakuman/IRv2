@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { Button, Input, Card } from '../components/ui/LayoutComponents';
+import { Button, Input, } from '../components/ui/LayoutComponents';
 import { LogIn, AlertCircle, UserPlus, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { MockService } from '../services/mockService';
 
@@ -58,26 +58,29 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-secondary relative overflow-hidden">
-      {/* Background Decor */}
-      <div className="absolute top-0 left-0 w-full h-64 bg-primary"></div>
-      <div className="absolute top-48 left-0 right-0 h-32 bg-gradient-to-b from-primary to-secondary opacity-50"></div>
-
-      <div className="relative z-10 w-full max-w-md px-4">
-        <div className="text-center mb-8">
-           <div className="w-20 h-20 bg-white rounded-full mx-auto flex items-center justify-center shadow-diplomatic mb-4">
-              <img src="https://flagcdn.com/w80/ae.png" className="w-12 h-auto" alt="UAE Emblem" />
-           </div>
-           <h1 className="text-white text-3xl font-serif font-bold tracking-wide">{t('ministry')}</h1>
-           <p className="text-primary-light mt-2 text-sm uppercase tracking-widest font-semibold">{t('loginTitle')}</p>
+    <div className="min-h-screen flex flex-wrap" dir={ar ? 'rtl' : 'ltr'}>
+      {/* Brand panel — same header and gold rule as the report cover */}
+      <section className="flex min-h-[320px] flex-[1_1_480px] flex-col bg-primary p-8 text-white md:p-16">
+        <div className="flex flex-wrap justify-between gap-6" dir="ltr">
+          <div className="text-xs font-semibold uppercase tracking-[.14em]">Ministry of Human Resources &amp; Emiratisation<div className="mt-1.5 font-medium text-[#8ea6c1]">International Relations Department</div></div>
+          <div dir="rtl" className="font-arabic text-[15px]">وزارة الموارد البشرية والتوطين<div className="mt-1 text-[13px] text-[#8ea6c1]">إدارة العلاقات الدولية</div></div>
         </div>
+        <div className="mt-7 h-[3px] bg-accent" />
+        <div className="my-auto py-10">
+          <div className="text-xs font-semibold uppercase tracking-[.16em] text-accent-light">{L('Bilateral briefs', 'التقارير الثنائية')}</div>
+          <h1 className="mt-3.5 max-w-[520px] text-4xl font-bold leading-tight md:text-5xl">{L('Workforce cooperation reports, one place.', 'تقارير التعاون في مجال القوى العاملة، في مكان واحد.')}</h1>
+          <p className="mt-4 max-w-[460px] text-base leading-relaxed text-[#c3d0de]">{L('Country files, meeting rounds, MoUs and every saved copy of every report.', 'ملفات الدول وجولات الاجتماعات ومذكرات التفاهم وكل نسخة محفوظة من كل تقرير.')}</p>
+        </div>
+        <div className="text-xs text-[#8ea6c1]">{L('Restricted — official use only', 'مقيّد — للاستخدام الرسمي فقط')}</div>
+      </section>
 
-        <Card className="shadow-diplomatic">
+      <section className="flex flex-[1_1_420px] items-center justify-center bg-background px-6 py-12">
+        <div className="w-full max-w-[400px]">
            {mode === 'login' ? (
            <form onSubmit={handleLogin} className="space-y-6">
-             <div className="text-center pb-4 border-b border-gray-100">
-               <h2 className="text-xl font-semibold text-foreground">{t('welcome')}</h2>
-               <p className="text-sm text-gray-500">{t('loginSubtitle')}</p>
+             <div>
+               <h2 className="text-[26px] font-bold text-primary">{L('Sign in', 'تسجيل الدخول')}</h2>
+               <p className="mt-1.5 text-sm text-muted-foreground">{L('Use your department account.', 'استخدم حساب الإدارة الخاص بك.')}</p>
              </div>
              
              {error && (
@@ -88,15 +91,14 @@ export default function Login() {
              
              <div className="space-y-4">
                <Input 
-                 label="Username or Email" 
+                 label={L('Username or email', 'اسم المستخدم أو البريد الإلكتروني')} 
                  type="text" 
-                 placeholder="admin" 
-                 value={email}
+                                  value={email}
                  onChange={(e) => setEmail(e.target.value)}
                  required
                />
                <Input 
-                 label="Password" 
+                 label={L('Password', 'كلمة المرور')} 
                  type="password" 
                  placeholder="••••••••" 
                  value={password}
@@ -109,9 +111,9 @@ export default function Login() {
                <Button 
                   type="submit"
                   disabled={isLoggingIn}
-                  className="w-full py-3 text-lg bg-primary-dark hover:bg-primary"
+                  className="w-full py-3 text-base bg-primary hover:bg-primary-light"
                 >
-                 {isLoggingIn ? 'Authenticating...' : <><LogIn size={18} /> Login Securely</>}
+                 {isLoggingIn ? L('Signing in…', 'جارٍ تسجيل الدخول…') : <><LogIn size={18} className="rtl:rotate-180" /> {L('Sign in', 'تسجيل الدخول')}</>}
                </Button>
              </div>
              <p className="text-center text-sm text-gray-500">
@@ -121,8 +123,8 @@ export default function Login() {
            </form>
            ) : mode === 'signup' ? (
            <form onSubmit={handleSignup} className="space-y-5" dir={ar ? 'rtl' : 'ltr'}>
-             <div className="text-center pb-4 border-b border-gray-100">
-               <h2 className="text-xl font-semibold text-foreground">{L('Request an account', 'طلب حساب جديد')}</h2>
+             <div>
+               <h2 className="text-[26px] font-bold text-primary">{L('Request an account', 'طلب حساب جديد')}</h2>
                <p className="text-sm text-gray-500">{L('An administrator will review your request before you can log in.', 'سيراجع المسؤول طلبك قبل أن تتمكن من تسجيل الدخول.')}</p>
              </div>
              {error && (
@@ -137,7 +139,7 @@ export default function Login() {
                <Input label={L('Confirm password', 'تأكيد كلمة المرور')} type="password" autoComplete="new-password" value={form.confirm} onChange={e => setForm({ ...form, confirm: e.target.value })} required />
                <Input label={L('Department / reason (optional)', 'الإدارة / سبب الطلب (اختياري)')} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} maxLength={300} />
              </div>
-             <Button type="submit" disabled={isLoggingIn} className="w-full py-3 text-lg bg-primary-dark hover:bg-primary">
+             <Button type="submit" disabled={isLoggingIn} className="w-full py-3 text-base bg-primary hover:bg-primary-light">
                {isLoggingIn ? L('Sending…', 'جارٍ الإرسال…') : <><UserPlus size={18} /> {L('Send request', 'إرسال الطلب')}</>}
              </Button>
              <button type="button" onClick={() => { setMode('login'); setError(''); }} className="mx-auto flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-primary"><ArrowLeft size={14} className="rtl:rotate-180" /> {L('Back to login', 'العودة لتسجيل الدخول')}</button>
@@ -151,23 +153,12 @@ export default function Login() {
            </div>
            )}
 
-           <div className="mt-6 flex justify-center gap-4">
-              <button 
-                onClick={() => setLanguage('en')} 
-                className={`text-sm font-medium ${language === 'en' ? 'text-primary' : 'text-gray-400'}`}
-              >
-                English
-              </button>
-              <span className="text-gray-300">|</span>
-              <button 
-                onClick={() => setLanguage('ar')} 
-                className={`text-sm font-medium ${language === 'ar' ? 'text-primary' : 'text-gray-400'}`}
-              >
-                العربية
-              </button>
+           <div className="mt-6 flex justify-center gap-1 text-[13px]">
+              <button type="button" onClick={() => setLanguage('en')} aria-pressed={!ar} className={`h-8 rounded-md px-3 ${!ar ? 'bg-[#e9edf2] font-semibold text-primary' : 'text-gray-600'}`}>English</button>
+              <button type="button" onClick={() => setLanguage('ar')} aria-pressed={ar} className={`h-8 rounded-md px-3 font-arabic ${ar ? 'bg-[#e9edf2] font-semibold text-primary' : 'text-gray-600'}`}>العربية</button>
            </div>
-        </Card>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }
