@@ -1,6 +1,6 @@
 /* AI helpers for the report builder. All calls go through the server proxy (/api/ai/generate), which uses the chosen connected provider or the built-in Gemini. */
 import { ReportData } from '../types';
-import { getSelectedProvider } from './aiProviders';
+import { getSelectedProvider, aiContext } from './aiProviders';
 
 type Lang = 'en' | 'ar';
 type FieldType = 'string' | 'number' | 'boolean' | 'stringList' | 'nameValueList' | 'destinationList';
@@ -59,11 +59,11 @@ const schemaFor = (t: FieldType): any => {
   }
 };
 
-async function callAI(prompt: string, responseSchema: any, apiKey: string): Promise<any> {
+async function callAI(prompt: string, responseSchema: any, apiKey: string, purpose = 'fetch'): Promise<any> {
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-user-apikey': apiKey || '' },
-    body: JSON.stringify({ prompt, model: 'gemini-3.5-flash', providerId: getSelectedProvider() || undefined, config: { responseMimeType: 'application/json', responseSchema } }),
+    body: JSON.stringify({ prompt, model: 'gemini-3.5-flash', providerId: getSelectedProvider() || undefined, ...aiContext(purpose), config: { responseMimeType: 'application/json', responseSchema } }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || 'The AI service returned an error.');
@@ -89,7 +89,7 @@ Rules:
 
 Fields:
 ${list}`;
-  const out = await callAI(prompt, { type: 'OBJECT', properties }, apiKey);
+  const out = await callAI(prompt, { type: 'OBJECT', properties }, apiKey, `fetch: ${topic}`.slice(0, 40));
   const result: Record<string, any> = {};
   fields.forEach(f => {
     const v = out?.[keyOf(f.path)];
@@ -114,6 +114,6 @@ ${JSON.stringify(facts, null, 1)}`;
   const out = await callAI(prompt, {
     type: 'OBJECT',
     properties: { summary: { type: 'STRING' }, keyMessages: { type: 'ARRAY', items: { type: 'STRING' } } },
-  }, apiKey);
+  }, apiKey, 'summary');
   return { summary: String(out.summary || '').trim(), keyMessages: (out.keyMessages || []).map((m: any) => String(m).trim()).filter(Boolean) };
 }

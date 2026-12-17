@@ -46,19 +46,24 @@ export const MockService = {
   },
 
   saveReport: async (report: Report): Promise<void> => {
-    await fetch(`${API_URL}/reports`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(report)
-    });
+    await ok(await fetch(`${API_URL}/reports`, jsonPost(report)));
   },
 
-  deleteReport: async (id: string, role: string): Promise<void> => {
-    await fetch(`${API_URL}/reports/${id}`, { 
-      method: 'DELETE',
-      headers: { 'X-User-Role': role }
-    });
+  deleteReport: async (id: string, _role?: string): Promise<void> => {
+    await ok(await fetch(`${API_URL}/reports/${id}`, { method: 'DELETE' }));
   },
+
+  /* Meeting rounds: close this report as a record and start the next one */
+  startNextRound: async (id: string, outcomes: ('done' | 'carry' | 'dropped')[], keepUpdates: boolean): Promise<string> => {
+    const res = await ok(await fetch(`${API_URL}/reports/${id}/next-round`, jsonPost({ outcomes, keepUpdates })));
+    return (await res.json()).id;
+  },
+  reopenRound: async (id: string): Promise<void> => { await ok(await fetch(`${API_URL}/reports/${id}/reopen`, jsonPost({}))); },
+  getBin: async (): Promise<{ id: string; title: string; country: string; deletedAt: string; deletedBy: string }[]> => {
+    const r = await fetch(`${API_URL}/reports-bin`); return r.ok ? r.json() : [];
+  },
+  restoreFromBin: async (id: string): Promise<void> => { await ok(await fetch(`${API_URL}/reports-bin/${id}/restore`, jsonPost({}))); },
+  purgeFromBin: async (id: string): Promise<void> => { await ok(await fetch(`${API_URL}/reports-bin/${id}`, { method: 'DELETE' })); },
 
   // --- Letter Logs ---
   getLetters: async (): Promise<LetterLog[]> => {

@@ -180,6 +180,18 @@ export interface UaeWorkforceData {
 }
 
 // Complex Report Structure
+/* An MoU from the MOU tracker, as shown in a report (a snapshot, so closed rounds keep what they showed) */
+export interface TrackerAgreement {
+  mouId: string;
+  title: string;
+  date: string;
+  status: string;            // active | pending | custom
+  customStatusText?: string;
+  summary: string;
+  party: 'mohre';
+  source: 'tracker';
+}
+
 /* A page the user adds to the report: title + free content (bullets, tables, bold), optional picture */
 export interface CustomPage {
   id: string;
@@ -198,6 +210,15 @@ export interface ReportData {
   lastInteractions?: LastInteraction[]; // up to 2 "Last interactions" on the summary page (user input)
   aiFields?: string[];        // field paths filled by AI and not yet verified by a user
   updatesTitle?: string;
+  confidential?: boolean;      // "Confidential — no AI": never sent to any AI provider
+  round?: { number: number; previousId?: string; startedAt?: string };
+  frozen?: boolean;            // closed meeting round, kept as a read-only record
+  frozenAt?: string;
+  frozenBy?: string;
+  roundOutcome?: ('done' | 'carry' | 'dropped')[];
+  nextRoundId?: string;
+  trackerSelection?: Record<string, boolean>;   // MOU tracker items shown in this report (id -> shown)
+  trackerAgreements?: TrackerAgreement[];       // snapshot of the shown tracker MoUs
   customPages?: CustomPage[];   // user-added pages
   sectionOrder?: string[];      // order of report sections after the cover (keys, custom pages as 'custom:<id>')      // custom title for the Previous Agreements & Work Updates page (blank = default)
   showEducation?: boolean;

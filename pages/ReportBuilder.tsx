@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Sparkles, Loader2, Eye, EyeOff, FileDown, CheckCircle2, Check, Plus, Trash2, ChevronUp, ChevronDown,
-  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList,
+  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { useLanguage } from '../context/LanguageContext';
@@ -14,6 +14,9 @@ import { COPY, Lang, isBlank, wpsStats, protectionBudget, protRowKey } from '../
 import { PROFILE_FIELDS, PARTNER_FIELDS, fetchFields, draftSummary } from '../services/reportAI';
 import { fromClassic } from '../components/report/classicAdapter';
 import ReportAssistant from '../components/report/ReportAssistant';
+import { setAIReport, AppSettings } from '../services/aiProviders';
+import { listMous, trackerForCountry, shownTracker } from '../services/mouTracker';
+import { MOU } from '../types_mou';
 
 /* =====================================================================
    Report Builder — one page to prepare the bilateral report.
@@ -59,6 +62,20 @@ const UI = {
     remitHint: 'In dirhams (AED). A USD figure is converted at 3.6725 in the report.',
     tableBtn: 'Insert a table (or edit the table where the cursor is)', tableBtnShort: 'Table', tableTitle: 'Table', tableCol: 'column', tableRow: 'row', tableHead: 'Heading', tableSave: 'Insert table', tableRemove: 'Remove table', tableLimit: (c: number, r: number) => `Up to ${c} columns and ${r} rows so it fits on the page. First row is the heading.`,
     pageTitle: 'Page title', pageTitleHint: 'Leave empty to use the standard title shown in grey. Changes this page and its line in the contents.', resetTitle: 'Use standard title',
+    closedRound: 'Closed round (record)', roundN: (n: number) => `Round ${n}`, nextRound: 'Start next round', nextRoundHint: 'Close this meeting round as a record and start the next one for this country',
+    nextRoundTitle: (n: number) => `Start round ${n}`, nextRoundLede: (n: number) => `Round ${n} will be closed and kept as a read-only record. Nothing in it is lost. Tell me what happened to each discussion point:`,
+    roundPointsQ: 'Points for discussion', roundNoPoints: 'This report has no discussion points.', outDone: 'Agreed / done', outCarry: 'Carry forward', outDrop: 'Dropped',
+    keepUpdates: 'Keep the existing "Previous agreements & work updates" in the new round',
+    roundWhat: ['Agreed points move to Previous Agreements & Work Updates (marked done).', 'Carried points stay in Points for Discussion.', 'Dropped points stay only in the closed record.', 'This meeting is added to the Relationship Summary and Last interactions.', 'Profile, workforce figures, agreements and delegation are copied; date, objectives and summary start empty.'],
+    nextRoundGo: (n: number) => `Close this round and start round ${n}`,
+    frozenNote: (n: number, d: string, by: string) => `Closed meeting round ${n}${d ? ` (closed ${d}${by ? ` by ${by}` : ''})` : ''}. It is kept as a read-only record and cannot be changed.`,
+    goNextRound: 'Open the next round', reopen: 'Reopen (admin)', reopenConfirm: 'Reopen this closed round for editing? Its record will no longer be locked.',
+    privacyTitle: 'Privacy', confidentialLabel: 'Confidential — no AI', confidentialTag: 'No AI',
+    confidentialHint: 'When on, nothing from this report is sent to any AI service: the AI buttons and the report assistant are switched off for it, and the server refuses AI requests for it.',
+    aiBlocked: { off: 'AI is turned off for the whole app by an administrator.', confidential: 'This report is marked "Confidential — no AI".', frozen: 'Closed rounds are read-only.' },
+    trackerTitle: 'From the MOU tracker', trackerOpen: 'Open MOU tracker', trackerHint: 'MoUs recorded in the MOU tracker for this country appear in the report automatically. Switch off any you do not want in this report. Changes in the tracker (status, updates) flow into the report.',
+    trackerNone: (c: string) => `No MoUs for "${c}" in the MOU tracker yet. Add them there, or ask the report assistant.`, trackerNeedCountry: 'Enter the country in Report setup first.',
+    otherAgreements: 'Other agreements (typed or AI-fetched)', otherAgreementsHint: 'Agreements not in the tracker, for example UAE Government agreements or ones the AI found. They show together with the tracker MoUs.',
     pagesTitle: 'Pages & order', pagesHint: 'Move sections up or down, hide what you do not need, or add your own page. The contents page and section numbers follow this order.', pagesAdd: 'Add a page', pagesReset: 'Standard order', customTag: 'Custom',
     customUntitled: 'Untitled page', customTitle: 'Page title', customTitlePh: 'e.g. Recruitment pilot — key figures', customIntro: 'Short intro line (optional)', optional: 'Optional', customContent: 'Content', customContentPh: 'Write anything: paragraphs, "- " bullets, sub-bullets, **bold**, and tables with the Table button.', customOnePage: 'One page in the report. If it does not fit, split it into two pages.', customImage: 'Picture (optional)', customCaption: 'Caption (optional)', customRemoveImage: 'Remove picture', customDelete: 'Delete this page', customDeleteConfirm: 'Delete this page and its content?',
     complaints: 'Labour complaints', complaintsYear: 'Complaints this year', complaintsResolved: 'Resolved so far',
@@ -109,6 +126,20 @@ const UI = {
     remitHint: 'بالدرهم الإماراتي. أي رقم بالدولار يُحوَّل في التقرير بسعر 3.6725.',
     tableBtn: 'إدراج جدول (أو تعديل الجدول عند موضع المؤشر)', tableBtnShort: 'جدول', tableTitle: 'جدول', tableCol: 'عمود', tableRow: 'صف', tableHead: 'عنوان', tableSave: 'إدراج الجدول', tableRemove: 'حذف الجدول', tableLimit: (c: number, r: number) => `بحد أقصى ${c} أعمدة و${r} صفوف حتى يتسع في الصفحة. الصف الأول هو العناوين.`,
     pageTitle: 'عنوان الصفحة', pageTitleHint: 'اتركه فارغاً لاستخدام العنوان الافتراضي الظاهر بالرمادي. يغيّر عنوان هذه الصفحة وسطرها في الفهرس.', resetTitle: 'العنوان الافتراضي',
+    closedRound: 'جولة مغلقة (سجل)', roundN: (n: number) => `الجولة ${n}`, nextRound: 'بدء الجولة التالية', nextRoundHint: 'إغلاق جولة الاجتماع هذه كسجل وبدء الجولة التالية لهذه الدولة',
+    nextRoundTitle: (n: number) => `بدء الجولة ${n}`, nextRoundLede: (n: number) => `ستُغلق الجولة ${n} وتُحفظ كسجل للقراءة فقط، ولن يُفقد منها شيء. حدد ما آل إليه كل محور نقاش:`,
+    roundPointsQ: 'محاور النقاش', roundNoPoints: 'لا توجد محاور نقاش في هذا التقرير.', outDone: 'تم الاتفاق', outCarry: 'يُستكمل', outDrop: 'لم يعد مطروحاً',
+    keepUpdates: 'الإبقاء على «أبرز ما تم الاتفاق عليه ومستجدات العمل» الحالية في الجولة الجديدة',
+    roundWhat: ['تنتقل المحاور المتفق عليها إلى أبرز ما تم الاتفاق عليه (بحالة منجز).', 'تبقى المحاور المستكملة في محاور النقاش.', 'تبقى المحاور التي لم تعد مطروحة في السجل المغلق فقط.', 'يُضاف هذا الاجتماع إلى ملخص العلاقة وآخر التواصلات.', 'تُنسخ بيانات الدولة والعمالة والاتفاقيات والوفد، ويبدأ التاريخ والأهداف والملخص فارغة.'],
+    nextRoundGo: (n: number) => `إغلاق هذه الجولة وبدء الجولة ${n}`,
+    frozenNote: (n: number, d: string, by: string) => `جولة اجتماع مغلقة رقم ${n}${d ? ` (أُغلقت في ${d}${by ? ` بواسطة ${by}` : ''})` : ''}. محفوظة كسجل للقراءة فقط ولا يمكن تعديلها.`,
+    goNextRound: 'فتح الجولة التالية', reopen: 'إعادة الفتح (للمسؤول)', reopenConfirm: 'هل تريد إعادة فتح هذه الجولة المغلقة للتعديل؟ لن يبقى سجلها مقفلاً.',
+    privacyTitle: 'الخصوصية', confidentialLabel: 'سري — بدون ذكاء اصطناعي', confidentialTag: 'بدون ذكاء اصطناعي',
+    confidentialHint: 'عند التفعيل لا يُرسل أي شيء من هذا التقرير إلى أي خدمة ذكاء اصطناعي: تتوقف أزرار الذكاء الاصطناعي ومساعد التقرير لهذا التقرير، ويرفض الخادم أي طلب ذكاء اصطناعي له.',
+    aiBlocked: { off: 'الذكاء الاصطناعي متوقف للتطبيق بالكامل من قبل المسؤول.', confidential: 'هذا التقرير مصنف «سري — بدون ذكاء اصطناعي».', frozen: 'الجولات المغلقة للقراءة فقط.' },
+    trackerTitle: 'من متتبع مذكرات التفاهم', trackerOpen: 'فتح متتبع مذكرات التفاهم', trackerHint: 'تظهر مذكرات التفاهم المسجلة في المتتبع لهذه الدولة في التقرير تلقائياً. أوقف ما لا تريده في هذا التقرير. أي تغيير في المتتبع (الحالة، المستجدات) ينعكس على التقرير.',
+    trackerNone: (c: string) => `لا توجد مذكرات تفاهم لـ«${c}» في المتتبع بعد. أضفها هناك أو اطلب ذلك من مساعد التقرير.`, trackerNeedCountry: 'أدخل الدولة في إعداد التقرير أولاً.',
+    otherAgreements: 'اتفاقيات أخرى (مُدخلة أو مجلوبة بالذكاء الاصطناعي)', otherAgreementsHint: 'اتفاقيات غير موجودة في المتتبع، مثل اتفاقيات حكومة الدولة أو ما وجده الذكاء الاصطناعي. تظهر مع مذكرات المتتبع.',
     pagesTitle: 'الصفحات وترتيبها', pagesHint: 'حرّك الأقسام للأعلى أو للأسفل، وأخفِ ما لا تحتاجه، أو أضف صفحة خاصة بك. يتبع الفهرس وأرقام الأقسام هذا الترتيب.', pagesAdd: 'إضافة صفحة', pagesReset: 'الترتيب الافتراضي', customTag: 'مخصصة',
     customUntitled: 'صفحة بدون عنوان', customTitle: 'عنوان الصفحة', customTitlePh: 'مثال: المشروع التجريبي للاستقدام — أبرز الأرقام', customIntro: 'سطر تمهيدي قصير (اختياري)', optional: 'اختياري', customContent: 'المحتوى', customContentPh: 'اكتب ما تريد: فقرات، نقاط "- "، نقاط فرعية، **عريض**، وجداول عبر زر الجدول.', customOnePage: 'صفحة واحدة في التقرير. إذا لم يتسع المحتوى، قسّمه على صفحتين.', customImage: 'صورة (اختياري)', customCaption: 'تعليق على الصورة (اختياري)', customRemoveImage: 'حذف الصورة', customDelete: 'حذف هذه الصفحة', customDeleteConfirm: 'هل تريد حذف هذه الصفحة ومحتواها؟',
     complaints: 'الشكاوى العمالية', complaintsYear: 'الشكاوى هذا العام', complaintsResolved: 'تم حلها حتى الآن',
@@ -559,6 +590,16 @@ export default function ReportBuilder() {
   const [showPreview, setShowPreview] = useState(true);
   const [overflow, setOverflow] = useState<number[]>([]);
   const [confirmComplete, setConfirmComplete] = useState(false);
+  const [appAI, setAppAI] = useState(true);
+  const [roundOpen, setRoundOpen] = useState(false);
+  const [roundChoice, setRoundChoice] = useState<('done' | 'carry' | 'dropped')[]>([]);
+  const [keepUpdates, setKeepUpdates] = useState(true);
+  useEffect(() => { AppSettings.get().then(r => setAppAI(r.aiEnabled)); }, []);
+  /* MOU tracker: MoUs for this country; the ones switched on are saved into the report as a snapshot */
+  const [allMous, setAllMous] = useState<MOU[]>([]);
+  const loadMous = useCallback(() => { listMous().then(setAllMous); }, []);
+  useEffect(() => { loadMous(); window.addEventListener('irv2-tracker-changed', loadMous); return () => window.removeEventListener('irv2-tracker-changed', loadMous); }, [loadMous]);
+  useEffect(() => { setAIReport(reportId); return () => setAIReport(''); }, [reportId]);
 
   const lang: Lang = (data.contentLanguage as Lang) || uiLang;
   const R = COPY[lang]; // report labels in the report's language
@@ -692,7 +733,7 @@ export default function ReportBuilder() {
     const num = (v: any) => parseFloat(String(v ?? '').replace(/[^0-9.]/g, '')) || 0;
     const icpTotal = (data.uaeWorkforceStats.icp as any).totalWorkers;
     const total = data.uaeWorkforceStats.totalWorkersOverride || (num(m.totalPrivate?.value) + num(m.totalDomestic?.value) + num(icpTotal)) || (sumEm(m.byEmirate) + sumEm(data.uaeWorkforceStats.icp.byEmirate));
-    const activeMohre = data.bilateralAgreements.filter(a => (a.status || 'active') === 'active' && (a.party || 'mohre') === 'mohre').length;
+    const activeMohre = [...(((data as any).trackerAgreements || []) as any[]), ...data.bilateralAgreements].filter(a => (a.status || 'active') === 'active' && (a.party || 'mohre') === 'mohre').length;
     const latest = [...data.recentInteractions].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
     return {
       country: data.country, totalWorkforceInUAE: total || null, workforceTrend: trend,
@@ -722,13 +763,51 @@ export default function ReportBuilder() {
     status: st, updatedAt: new Date().toISOString(), data,
   });
   const save = async (st: 'draft' | 'completed' = status) => {
+    if ((data as any).frozen) return;
     setSaving('saving');
-    await MockService.saveReport(buildReport(st));
+    try { await MockService.saveReport(buildReport(st)); }
+    catch (e: any) { setSaving('idle'); setError(e.message || String(e)); throw e; }
     setStatus(st); setDirty(false); setSaving('saved');
     // first save of a new report: put the id in the address without reloading the builder
     if (!id) window.history.replaceState(window.history.state, '', `#/wizard/${reportId}`);
     setTimeout(() => setSaving('idle'), 1500);
   };
+  /* ---------- MOU tracker in the report ---------- */
+  const countryMous = useMemo(() => trackerForCountry(allMous, data.country, data.countryOfficialName || ''), [allMous, data.country, data.countryOfficialName]);
+  useEffect(() => {
+    if (loading || (data as any).frozen) return;               // closed rounds keep the MoUs they showed
+    const next = shownTracker(countryMous, (data as any).trackerSelection, lang);
+    if (JSON.stringify(next) !== JSON.stringify((data as any).trackerAgreements || [])) {
+      setData(prev => ({ ...prev, trackerAgreements: next } as ReportData));
+      if (!allMous.length && !((data as any).trackerAgreements || []).length) return;
+      setDirty(true);
+    }
+  }, [countryMous, (data as any).trackerSelection, lang, loading]);
+  const toggleTracker = (mouId: string) => {
+    setData(prev => ({ ...prev, trackerSelection: { ...((prev as any).trackerSelection || {}), [mouId]: ((prev as any).trackerSelection || {})[mouId] === false } } as ReportData));
+    setDirty(true);
+  };
+
+  /* ---------- meeting rounds ---------- */
+  const frozen = !!(data as any).frozen;
+  const roundNo = Number((data as any).round?.number) || 1;
+  const aiBlocked: null | 'off' | 'confidential' | 'frozen' = !appAI ? 'off' : (data as any).confidential ? 'confidential' : frozen ? 'frozen' : null;
+  const openNextRound = () => { setRoundChoice(data.pointsOfDiscussion.map(() => 'carry')); setKeepUpdates(true); setRoundOpen(true); };
+  const startNextRound = async () => {
+    setBusy('round'); setError(null);
+    try {
+      await save();                                   // the round closes with what is on screen
+      const newId = await MockService.startNextRound(reportId, roundChoice, keepUpdates);
+      setRoundOpen(false);
+      navigate(`/wizard/${newId}`);
+    } catch (e: any) { setError(e.message || String(e)); } finally { setBusy(null); }
+  };
+  const reopenRound = async () => {
+    if (!window.confirm(ui.reopenConfirm)) return;
+    try { await MockService.reopenRound(reportId); const r = await MockService.getReportById(reportId); if (r) setData(normalise(r.data)); }
+    catch (e: any) { setError(e.message || String(e)); }
+  };
+
   const complete = async (force = false) => {
     if (!data.country.trim() || !data.reportDate) { setError(ui.required); return; }
     if (!force && aiSet.size) { setConfirmComplete(true); return; }
@@ -893,6 +972,16 @@ export default function ReportBuilder() {
                 })}
               </div>
             </Card>
+            <Card title={ui.privacyTitle}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><ShieldOff size={16} className="text-red-600" />{ui.confidentialLabel}</div>
+                  <p className="mt-1 max-w-lg text-xs text-slate-500">{ui.confidentialHint}</p>
+                  {!appAI && <p className="mt-2 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{ui.aiBlocked.off}</p>}
+                </div>
+                <span data-confidential-switch><Switch on={!!(data as any).confidential} onClick={() => update('confidential', !(data as any).confidential)} label={ui.confidentialLabel} /></span>
+              </div>
+            </Card>
             <Card title={ui.flag} right={
               <button type="button" disabled={flagStatus === 'loading' || !data.country.trim()} onClick={() => lookupCountry(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200">
                 {flagStatus === 'loading' ? <Loader2 size={15} className="animate-spin" /> : <Globe size={15} />}{flagStatus === 'loading' ? ui.looking : ui.lookup}
@@ -933,7 +1022,7 @@ export default function ReportBuilder() {
               </dl>
             </Card>
             <Card title={ui.summaryText} block="summary.text" right={
-              <button type="button" disabled={busy === 'summary'} onClick={runSummary} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60">
+              <button type="button" disabled={busy === 'summary' || !!aiBlocked} title={aiBlocked ? ui.aiBlocked[aiBlocked] : undefined} onClick={runSummary} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60">
                 {busy === 'summary' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}{busy === 'summary' ? ui.drafting : ui.draftAI}
               </button>}>
               {aiSet.has('executiveSummary') && <div className="mb-2"><VerifyPill path="executiveSummary" /></div>}
@@ -1204,6 +1293,32 @@ export default function ReportBuilder() {
 
       case 'agreements':
         return (
+          <div className="space-y-5">
+          <Card title={ui.trackerTitle} right={<button type="button" onClick={() => navigate('/mous')} className="text-xs font-semibold text-[#24527f] hover:underline dark:text-sky-300">{ui.trackerOpen}</button>}>
+            <p className="mb-3 text-xs text-slate-500">{ui.trackerHint}</p>
+            {countryMous.length === 0 ? (
+              <p className="text-sm text-slate-500">{data.country.trim() ? ui.trackerNone(data.country) : ui.trackerNeedCountry}</p>
+            ) : (
+              <div data-tracker-list className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                {countryMous.map(m => {
+                  const on = ((data as any).trackerSelection || {})[m.id] !== false;
+                  const t = (lang === 'ar' ? m.title_ar || m.title_en : m.title_en || m.title_ar) || '—';
+                  return (
+                    <div key={m.id} className={`flex items-center gap-3 px-3 py-2.5 ${on ? '' : 'bg-slate-50 dark:bg-slate-800/40'}`}>
+                      <div className="min-w-0 flex-1">
+                        <button type="button" onClick={() => navigate(`/mous/${m.id}`)} className={`block truncate text-start text-sm font-semibold hover:underline ${on ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 line-through'}`}>{t}</button>
+                        <div className="text-xs text-slate-500">{[m.status, m.signed_date, m.organization_name_en || m.organization_name_ar].filter(Boolean).join(' · ')}</div>
+                      </div>
+                      <Switch on={on} onClick={() => toggleTracker(m.id)} label={`${ui.showBlock}: ${t}`} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+          <div>
+          <h3 className="mb-1 text-[15px] font-bold text-[#0d2c4f] dark:text-white">{ui.otherAgreements}</h3>
+          <p className="mb-3 text-xs text-slate-500">{ui.otherAgreementsHint}</p>
           <ListEditor ui={ui} items={data.bilateralAgreements} onChange={v => update('bilateralAgreements', v)} addLabel={ui.addAgreement} emptyText={ui.empty}
             make={() => ({ title: '', date: '', status: 'active' as const, summary: '', party: 'mohre' as const })}
             render={(it, set) => (
@@ -1219,6 +1334,8 @@ export default function ReportBuilder() {
                 <div><label className={labelCls}>{ui.summaryCol}</label><RichArea dir={contentDir} rows={3} value={it.summary} onChange={v => set({ summary: v })} /></div>
               </div>
             )} />
+          </div>
+          </div>
         );
 
       case 'delegations': {
@@ -1311,18 +1428,64 @@ export default function ReportBuilder() {
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-bold text-[#0d2c4f] dark:text-white">{title || data.country || ui.untitled}</div>
           <div className="text-xs text-slate-500">
-            {status === 'completed' ? <span className="font-semibold text-emerald-600">● {ui.completed}</span> : <span>● {ui.draft}</span>}
+            {(data as any).frozen ? <span className="font-semibold text-sky-700 dark:text-sky-300">🔒 {ui.closedRound}</span> : status === 'completed' ? <span className="font-semibold text-emerald-600">● {ui.completed}</span> : <span>● {ui.draft}</span>}
             {' · '}{saving === 'saving' ? ui.saving : saving === 'saved' ? ui.saved : dirty ? ui.unsaved : ''}
           </div>
         </div>
+        {(roundNo > 1 || frozen) && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{ui.roundN(roundNo)}</span>}
+        {(data as any).confidential && <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 dark:bg-red-900/40 dark:text-red-200"><ShieldOff size={12} />{ui.confidentialTag}</span>}
         {aiSet.size > 0 && <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 md:inline-flex dark:bg-amber-900/40 dark:text-amber-200"><Sparkles size={12} />{ui.aiPending(aiSet.size)}</span>}
         <button onClick={() => setShowPreview(p => !p)} className="hidden items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 lg:inline-flex dark:border-slate-600 dark:text-slate-200">
           {showPreview ? <EyeOff size={15} /> : <Eye size={15} />}{showPreview ? ui.hidePreview : ui.preview}
         </button>
-        <button onClick={() => save()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><Save size={15} />{ui.save}</button>
+        {!frozen && <button onClick={() => save().catch(() => {})} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><Save size={15} />{ui.save}</button>}
+        {!frozen && <button data-next-round onClick={openNextRound} disabled={!data.country.trim()} title={ui.nextRoundHint} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40 dark:border-sky-700 dark:bg-sky-900/30 dark:text-sky-200"><GitBranchPlus size={15} />{ui.nextRound}</button>}
         <button onClick={openPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><FileDown size={15} />{ui.pdf}</button>
-        <button onClick={() => complete()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d2c4f] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#24527f]"><CheckCircle2 size={15} />{ui.complete}</button>
+        {!frozen && <button onClick={() => complete()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d2c4f] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#24527f]"><CheckCircle2 size={15} />{ui.complete}</button>}
       </header>
+
+      {frozen && (
+        <div data-frozen className="flex flex-wrap items-center gap-3 border-b border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-900/30 dark:text-sky-100">
+          <Lock size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1">{ui.frozenNote(roundNo, (data as any).frozenAt ? new Date((data as any).frozenAt).toLocaleDateString() : '', (data as any).frozenBy || '')}</span>
+          {(data as any).nextRoundId && <button onClick={() => navigate(`/wizard/${(data as any).nextRoundId}`)} className="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-800">{ui.goNextRound}</button>}
+          {user?.role === 'admin' && <button onClick={reopenRound} className="text-xs font-semibold text-sky-800 underline dark:text-sky-200">{ui.reopen}</button>}
+        </div>
+      )}
+
+      {roundOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div data-round-modal className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl bg-white shadow-2xl dark:bg-slate-900">
+            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+              <h2 className="text-lg font-bold text-[#0d2c4f] dark:text-white">{ui.nextRoundTitle(roundNo + 1)}</h2>
+              <p className="mt-1 text-sm text-slate-500">{ui.nextRoundLede(roundNo)}</p>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <div className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{ui.roundPointsQ}</div>
+              {data.pointsOfDiscussion.length === 0 && <p className="text-sm text-slate-500">{ui.roundNoPoints}</p>}
+              <div className="space-y-2">
+                {data.pointsOfDiscussion.map((p, i) => (
+                  <div key={p.id || i} data-round-point={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2.5 dark:border-slate-700">
+                    <span className="min-w-[180px] flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{p.title || `#${i + 1}`}</span>
+                    <Segmented value={roundChoice[i] || 'carry'} onChange={v => setRoundChoice(c => c.map((x, j) => (j === i ? v as any : x)))}
+                      options={[{ v: 'done', label: ui.outDone }, { v: 'carry', label: ui.outCarry }, { v: 'dropped', label: ui.outDrop }]} />
+                  </div>
+                ))}
+              </div>
+              <label className="mt-4 flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <input type="checkbox" checked={keepUpdates} onChange={e => setKeepUpdates(e.target.checked)} className="accent-[#0d2c4f]" />{ui.keepUpdates}
+              </label>
+              <ul className="mt-4 list-disc space-y-1 ps-5 text-xs text-slate-500">
+                {ui.roundWhat.map((t: string) => <li key={t}>{t}</li>)}
+              </ul>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-700">
+              <button onClick={() => setRoundOpen(false)} className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{ui.cancel}</button>
+              <button data-round-confirm onClick={startNextRound} disabled={busy === 'round'} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d2c4f] px-4 py-1.5 text-sm font-bold text-white hover:bg-[#24527f] disabled:opacity-50">{busy === 'round' ? <Loader2 size={15} className="animate-spin" /> : <GitBranchPlus size={15} />}{ui.nextRoundGo(roundNo + 1)}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {(error || confirmComplete || overflow.length > 0) && (
         <div className="space-y-1 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900">
@@ -1379,7 +1542,7 @@ export default function ReportBuilder() {
               )}
               {(current.id === 'profile' || current.id === 'partner') && !hiddenSet.has(current.id) && (
                 <div className="flex flex-col items-end gap-1.5">
-                  <button data-ai-fetch type="button" disabled={!!busy} onClick={() => runFetch(current.id as 'profile' | 'partner')}
+                  <button data-ai-fetch type="button" disabled={!!busy || !!aiBlocked} title={aiBlocked ? ui.aiBlocked[aiBlocked] : undefined} onClick={() => runFetch(current.id as 'profile' | 'partner')}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60">
                     {busy === current.id ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                     {busy === current.id ? ui.fetching : (current.done.startsWith('0/') ? ui.fetchAI : ui.refetchAI)}
@@ -1392,7 +1555,9 @@ export default function ReportBuilder() {
             {current.id !== 'setup' && hiddenSet.has(current.id) && <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2.5 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"><EyeOff size={16} className="mt-0.5 shrink-0" />{ui.hiddenNote}</div>}
             {current.source === 'ai' && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">{ui.aiKeepNote}</p>}
 
+            <fieldset disabled={frozen} className="m-0 min-w-0 border-0 p-0">
             {renderSection()}
+            </fieldset>
 
             <div className="mt-6 flex justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
               <button disabled={currentIdx === 0} onClick={() => setSection(SECTIONS[currentIdx - 1].id)} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-800"><ChevronLeft size={16} className="rtl:rotate-180" />{SECTIONS[currentIdx - 1]?.title || ''}</button>
@@ -1412,7 +1577,7 @@ export default function ReportBuilder() {
           </aside>
         )}
       </div>
-      <ReportAssistant data={data} setData={setData} onChanged={() => setDirty(true)} uiLang={uiLang} contentLang={lang} apiKey={user?.apiKey || ''} />
+      {!aiBlocked && <ReportAssistant trackerMous={countryMous} userName={user?.fullName || ''} data={data} setData={setData} onChanged={() => setDirty(true)} uiLang={uiLang} contentLang={lang} apiKey={user?.apiKey || ''} />}
     </div>
     </BuilderCtx.Provider>
   );

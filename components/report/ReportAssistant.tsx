@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, Send, Loader2, Check, Undo2, MessageSquareText, Trash2 } from 'lucide-react';
 import { ReportData } from '../../types';
 import { askAssistant, applyChanges, ChatMsg, Change } from '../../services/reportAssistant';
-import { AIProviders, getSelectedProvider, KIND_INFO } from '../../services/aiProviders';
+import { AIProviders, getSelectedProvider } from '../../services/aiProviders';
+import { applyTrackerChange, TrackerOp } from '../../services/mouTracker';
+import { MOU } from '../../types_mou';
 
 type Lang = 'en' | 'ar';
 
@@ -15,11 +17,13 @@ const T = {
       'Add a discussion point on recruitment fees with a short table of 2025 vs 2026 caps.',
       'MOHRE labour workers are 412,500 and domestic workers 96,300.',
       'Write the executive summary from what is already in the report.',
+      'Log the JCM held on 3 December on the domestic workers MoU in the MOU tracker and mark it active.',
     ],
     ph: 'Type or paste… (Enter to send, Shift+Enter for a new line)', send: 'Send',
     apply: (n: number) => `Apply ${n} change${n === 1 ? '' : 's'}`, applied: 'Applied', undo: 'Undo', undone: 'Undone',
     none: 'No changes proposed.', thinking: 'Thinking…', clear: 'Clear chat', skipped: (n: number) => `${n} not added (list is full).`,
-    replace: 'replaces', add: 'adds', edit: 'updates',
+    replace: 'replaces', add: 'adds', edit: 'updates', tracker: 'saved to the MOU tracker',
+    trackerDone: (n: number, errs: string[]) => `${n} change${n === 1 ? '' : 's'} saved in the MOU tracker (edit or undo them there).${errs.length ? ` Failed: ${errs.join('; ')}` : ''}`,
   },
   ar: {
     open: 'مساعد التقرير', title: 'مساعد التقرير', using: 'يعمل باستخدام', builtin: 'Gemini المدمج', change: 'تغيير المزوّد من الإعدادات',
@@ -29,11 +33,13 @@ const T = {
       'أضف محور نقاش حول رسوم الاستقدام مع جدول قصير يقارن سقف 2025 و2026.',
       'عمالة الوزارة 412,500 والعمالة المساعدة 96,300.',
       'اكتب الملخص التنفيذي مما هو موجود في التقرير.',
+      'سجّل اجتماع اللجنة المشتركة في 3 ديسمبر على مذكرة العمالة المساعدة في المتتبع واجعل حالتها سارية.',
     ],
     ph: 'اكتب أو الصق… (Enter للإرسال، Shift+Enter لسطر جديد)', send: 'إرسال',
     apply: (n: number) => `تطبيق ${n} ${n === 1 ? 'تعديل' : 'تعديلات'}`, applied: 'تم التطبيق', undo: 'تراجع', undone: 'تم التراجع',
     none: 'لا توجد تعديلات مقترحة.', thinking: 'جارٍ التفكير…', clear: 'مسح المحادثة', skipped: (n: number) => `لم يُضف ${n} (القائمة ممتلئة).`,
-    replace: 'يستبدل', add: 'يضيف', edit: 'يحدّث',
+    replace: 'يستبدل', add: 'يضيف', edit: 'يحدّث', tracker: 'يُحفظ في متتبع مذكرات التفاهم',
+    trackerDone: (n: number, errs: string[]) => `تم حفظ ${n} من التعديلات في متتبع مذكرات التفاهم (يمكن تعديلها أو التراجع عنها هناك).${errs.length ? ` تعذر: ${errs.join('؛ ')}` : ''}`,
   },
 };
 
@@ -44,10 +50,12 @@ interface Props {
   uiLang: Lang;
   contentLang: Lang;
   apiKey: string;
+  trackerMous?: MOU[];
+  userName?: string;
 }
 
 /* Floating chat panel for the report builder. It sits on top of the page and does not change the layout. */
-export default function ReportAssistant({ data, setData, onChanged, uiLang, contentLang, apiKey }: Props) {
+export default function ReportAssistant({ data, setData, onChanged, uiLang, contentLang, apiKey, trackerMous = [], userName = '' }: Props) {
   const t = T[uiLang];
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
@@ -77,7 +85,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
     const history: ChatMsg[] = [...msgs, { role: 'user', content }];
     setMsgs(history); setInput(''); setBusy(true);
     try {
-      const r = await askAssistant(history, data, contentLang, uiLang, apiKey);
+      const r = await askAssistant(history, data, contentLang, uiLang, apiKey, trackerMous);
       if (r.provider) setProvider(r.provider);
       setMsgs(m => {
         const next = [...m, { role: 'assistant' as const, content: r.reply || (r.changes.length ? '' : t.none), changes: r.changes }];
@@ -89,16 +97,32 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
     } finally { setBusy(false); }
   };
 
-  const apply = (i: number) => {
+  const [trackerMsg, setTrackerMsg] = useState<Record<number, string>>({});
+  const apply = async (i: number) => {
     const m = msgs[i]; if (!m?.changes) return;
     const chosen = m.changes.filter((_, k) => picked[i]?.[k] !== false);
     if (!chosen.length) return;
+    const reportPart = chosen.filter(c => c.action !== 'tracker');
+    const trackerPart = chosen.filter(c => c.action === 'tracker');
     const before = data;
-    const r = applyChanges(data, chosen as Change[]);
-    setData(() => r.next);
-    onChanged();
-    setUndo(u => ({ ...u, [i]: { before, skipped: r.skipped } }));
+    let skipped = 0;
+    if (reportPart.length) {
+      const r = applyChanges(data, reportPart as Change[]);
+      setData(() => r.next);
+      onChanged();
+      skipped = r.skipped;
+    }
     setMsgs(ms => ms.map((x, k) => (k === i ? { ...x, applied: true } : x)));
+    if (reportPart.length) setUndo(u => ({ ...u, [i]: { before, skipped } }));
+    if (trackerPart.length) {
+      let ok = 0; const errs: string[] = [];
+      for (const c of trackerPart) {
+        try { await applyTrackerChange(c.path as TrackerOp, c.value, { country: data.country, flagUrl: data.flagUrl, user: userName }); ok++; }
+        catch (e: any) { errs.push(e.message || String(e)); }
+      }
+      window.dispatchEvent(new Event('irv2-tracker-changed'));
+      setTrackerMsg(x => ({ ...x, [i]: t.trackerDone(ok, errs) }));
+    }
   };
   const revert = (i: number) => {
     const u = undo[i]; if (!u || u.undone) return;
@@ -151,7 +175,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
                           <input type="checkbox" className="mt-0.5 accent-[#0d2c4f]" disabled={m.applied} checked={picked[i]?.[k] !== false}
                             onChange={e => setPicked(p => ({ ...p, [i]: (p[i] || m.changes!.map(() => true)).map((v, j) => (j === k ? e.target.checked : v)) }))} />
                           <span className="min-w-0 flex-1">
-                            <span className="block font-semibold text-[#0d2c4f] dark:text-sky-200">{c.label} <span className="font-normal text-slate-400">· {c.action === 'set' ? t.replace : c.action === 'add' ? t.add : t.edit}</span></span>
+                            <span className="block font-semibold text-[#0d2c4f] dark:text-sky-200">{c.label} <span className="font-normal text-slate-400">· {c.action === 'set' ? t.replace : c.action === 'add' ? t.add : c.action === 'tracker' ? t.tracker : t.edit}</span></span>
                             {c.summary && <span className="block text-slate-600 dark:text-slate-300">{c.summary}</span>}
                             {c.preview && <span dir={contentLang === 'ar' ? 'rtl' : 'ltr'} className="mt-0.5 block break-words text-xs text-slate-500">{c.preview}</span>}
                           </span>
@@ -165,6 +189,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
                         : <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400"><Check size={14} />{undo[i]?.undone ? t.undone : t.applied}</span>}
                       {m.applied && undo[i] && !undo[i].undone && <button type="button" onClick={() => revert(i)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white"><Undo2 size={13} />{t.undo}</button>}
                       {m.applied && !!undo[i]?.skipped && <span className="text-xs text-amber-700">{t.skipped(undo[i].skipped)}</span>}
+                      {trackerMsg[i] && <span className="basis-full text-xs text-slate-600 dark:text-slate-300">{trackerMsg[i]}</span>}
                     </div>
                   </div>
                 )}

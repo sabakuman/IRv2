@@ -140,9 +140,13 @@ export function createAuthRoutes(app, db) {
   });
 
   // Admin: all users (no passwords / keys)
-  app.get('/api/users', admin, async (req, res) => {
-    try { res.json((await all(db, 'SELECT * FROM users ORDER BY createdAt DESC')).map(u => publicUser(u))); }
-    catch (e) { res.status(500).json({ error: e.message }); }
+  // Admins get the full list; other logged-in users only names (to show report authors)
+  app.get('/api/users', auth, async (req, res) => {
+    try {
+      const rows = await all(db, 'SELECT * FROM users ORDER BY createdAt DESC');
+      if (req.user.role === 'admin') return res.json(rows.map(u => publicUser(u)));
+      res.json(rows.filter(u => !u.status || u.status === 'active').map(u => ({ id: u.id, fullName: u.fullName, avatarUrl: u.avatarUrl, role: u.role })));
+    } catch (e) { res.status(500).json({ error: e.message }); }
   });
   app.get('/api/users/pending-count', admin, async (req, res) => {
     const r = await get(db, "SELECT COUNT(*) AS n FROM users WHERE status = 'pending'").catch(() => ({ n: 0 }));

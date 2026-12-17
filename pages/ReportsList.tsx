@@ -19,6 +19,10 @@ export default function ReportsList() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [binOpen, setBinOpen] = useState(false);
+  const [bin, setBin] = useState<{ id: string; title: string; country: string; deletedAt: string; deletedBy: string }[]>([]);
+  const openBin = async () => { setBin(await MockService.getBin()); setBinOpen(true); };
+  const binAct = async (fn: () => Promise<void>) => { try { await fn(); setBin(await MockService.getBin()); await fetchData(); } catch (e: any) { alert(e.message || 'Failed.'); } };
 
   const fetchData = async () => {
     setLoading(true);
@@ -42,14 +46,14 @@ export default function ReportsList() {
 
   const handleDelete = async (id: string) => {
     if (user?.role !== 'admin') return;
-    if (window.confirm('Are you sure you want to delete this report? This action cannot be undone.')) {
+    if (window.confirm(language === 'ar' ? 'نقل هذا التقرير إلى سلة المحذوفات؟ يمكن للمسؤول استعادته لاحقاً.' : 'Move this report to the bin? An administrator can restore it later.')) {
       setDeletingId(id);
       try {
         await MockService.deleteReport(id, user.role);
         await fetchData();
-      } catch (error) {
+      } catch (error: any) {
         console.error("Delete failed", error);
-        alert("Failed to delete report.");
+        alert(error?.message || "Failed to delete report.");
       } finally {
         setDeletingId(null);
       }
@@ -97,10 +101,13 @@ export default function ReportsList() {
             {t('reportsDescription')}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {user?.role === 'admin' && <Button variant="outline" onClick={openBin}><Trash2 size={18} /> {language === 'ar' ? 'سلة المحذوفات' : 'Bin'}</Button>}
         <Button onClick={() => navigate('/wizard')}>
           <Plus size={20} />
           {t('createNew')}
         </Button>
+        </div>
       </div>
 
       <div className="flex items-center gap-4 bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
@@ -193,9 +200,18 @@ export default function ReportsList() {
                       {format(new Date(report.updatedAt), 'MMM dd, yyyy')}
                     </td>
                     <td className="p-4">
-                      <Badge color={report.status === 'completed' ? 'green' : 'yellow'}>
-                        {t(report.status)}
-                      </Badge>
+                      {(report.data as any).frozen ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300" title={language === 'ar' ? 'جولة مغلقة محفوظة كسجل' : 'Closed meeting round, kept as a record'}>
+                          🔒 {language === 'ar' ? `الجولة ${(report.data as any).round?.number || 1} · مغلقة` : `Round ${(report.data as any).round?.number || 1} · closed`}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Badge color={report.status === 'completed' ? 'green' : 'yellow'}>
+                            {t(report.status)}
+                          </Badge>
+                          {Number((report.data as any).round?.number) > 1 && <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">{language === 'ar' ? `الجولة ${(report.data as any).round.number}` : `Round ${(report.data as any).round.number}`}</span>}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 text-end">
                       <div className="flex items-center justify-end gap-2">
@@ -249,6 +265,26 @@ export default function ReportsList() {
           </table>
         )}
       </div>
+      {binOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setBinOpen(false)}>
+          <div data-bin className="max-h-[80vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5 shadow-2xl dark:bg-gray-900" onClick={e => e.stopPropagation()}>
+            <h2 className="mb-1 text-lg font-bold text-primary-dark dark:text-white">{language === 'ar' ? 'سلة المحذوفات' : 'Bin'}</h2>
+            <p className="mb-4 text-sm text-gray-500">{language === 'ar' ? 'التقارير المحذوفة تبقى هنا حتى تستعيدها أو تحذفها نهائياً.' : 'Deleted reports stay here until you restore them or delete them for good.'}</p>
+            {bin.length === 0 ? <p className="text-sm text-gray-500">{language === 'ar' ? 'السلة فارغة.' : 'The bin is empty.'}</p> : (
+              <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                {bin.map(b => (
+                  <div key={b.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                    <div className="min-w-0 flex-1"><div className="font-semibold text-gray-900 dark:text-white">{b.title}</div><div className="text-xs text-gray-500">{b.country} · {new Date(b.deletedAt).toLocaleString()} · {b.deletedBy}</div></div>
+                    <button onClick={() => binAct(() => MockService.restoreFromBin(b.id))} className="text-xs font-semibold text-primary hover:underline">{language === 'ar' ? 'استعادة' : 'Restore'}</button>
+                    <button onClick={() => { if (window.confirm(language === 'ar' ? 'حذف نهائي؟ لا يمكن التراجع.' : 'Delete for good? This cannot be undone.')) binAct(() => MockService.purgeFromBin(b.id)); }} className="text-xs font-semibold text-red-600 hover:underline">{language === 'ar' ? 'حذف نهائي' : 'Delete for good'}</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 text-end"><Button variant="outline" onClick={() => setBinOpen(false)}>{language === 'ar' ? 'إغلاق' : 'Close'}</Button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

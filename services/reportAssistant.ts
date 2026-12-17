@@ -9,7 +9,9 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ReportData } from '../types';
 import { PROFILE_FIELDS, PARTNER_FIELDS } from './reportAI';
-import { getSelectedProvider } from './aiProviders';
+import { getSelectedProvider, aiContext } from './aiProviders';
+import { MOU } from '../types_mou';
+import { TRACKER_OPS, TrackerOp, UPDATE_TYPES, MOU_STATUSES, MOU_TYPES } from './mouTracker';
 
 type Lang = 'en' | 'ar';
 type Kind = 'text' | 'rich' | 'number' | 'numtext' | 'date' | 'bool' | 'stringList' | 'nameValueList' | 'destinationList';
@@ -126,7 +128,7 @@ const setIn = (obj: any, path: string, value: any): any => {
 
 /* ---------- proposed changes ---------- */
 export interface Change {
-  action: 'set' | 'add' | 'edit';
+  action: 'set' | 'add' | 'edit' | 'tracker';
   path: string;            // field or list path
   index?: number;          // for edit
   value: any;
@@ -175,13 +177,32 @@ const short = (v: any, max = 160): string => {
 };
 
 /** Check AI output against the allowed fields; returns only changes that can be applied. */
-export function validateChanges(raw: any[], data: ReportData, lang: Lang): Change[] {
+export function validateChanges(raw: any[], data: ReportData, lang: Lang, mous: MOU[] = []): Change[] {
   const out: Change[] = [];
   (Array.isArray(raw) ? raw : []).forEach(c => {
     const action = c?.action; const path = str(c?.path);
     let value: any = c?.value;
     if (value === undefined && typeof c?.valueJson === 'string') { try { value = JSON.parse(c.valueJson); } catch { value = c.valueJson; } }
     const summary = str(c?.summary);
+    if (action === 'tracker' && TRACKER_OPS.includes(path as TrackerOp)) {
+      const v = value && typeof value === 'object' ? value : {};
+      const mou = mous.find(m => m.id === v.mouId);
+      if (path !== 'mou.create' && !mou) return;
+      if (path === 'mou.setStatus' && !MOU_STATUSES.includes(v.status)) return;
+      if (path !== 'mou.setStatus' && !str(v.title)) return;
+      const clean: any = {
+        'mou.addUpdate': { mouId: v.mouId, title: str(v.title), description: str(v.description), type: UPDATE_TYPES.includes(v.type) ? v.type : 'general', date: isoDate(v.date) },
+        'mou.addAction': { mouId: v.mouId, title: str(v.title), assigned_to: str(v.assigned_to), due_date: isoDate(v.due_date), notes: str(v.notes) },
+        'mou.setStatus': { mouId: v.mouId, status: v.status },
+        'mou.create': { title: str(v.title), organization: str(v.organization), type: str(v.type), signed_date: isoDate(v.signed_date), expiry_date: isoDate(v.expiry_date), status: MOU_STATUSES.includes(v.status) ? v.status : 'pending', notes: str(v.notes) },
+      }[path];
+      const name = mou ? ((lang === 'ar' ? mou.title_ar || mou.title_en : mou.title_en || mou.title_ar) || '') : '';
+      const what: Record<string, [string, string]> = { 'mou.addUpdate': ['new update', 'مستجد جديد'], 'mou.addAction': ['new action item', 'إجراء جديد'], 'mou.setStatus': ['status', 'الحالة'], 'mou.create': ['new MoU', 'مذكرة جديدة'] };
+      out.push({ action: 'tracker', path, value: clean, summary,
+        label: `${lang === 'ar' ? 'متتبع مذكرات التفاهم' : 'MOU tracker'} · ${what[path][lang === 'ar' ? 1 : 0]}${name ? ` · ${name}` : ''}`,
+        preview: short(Object.fromEntries(Object.entries(clean).filter(([k]) => k !== 'mouId'))) });
+      return;
+    }
     if (action === 'set' && FIELD_BY.has(path)) {
       const f = FIELD_BY.get(path)!;
       const v = cleanScalar(f.kind, value);
@@ -210,6 +231,7 @@ export function applyChanges(data: ReportData, changes: Change[]): { next: Repor
   let next: any = data; let applied = 0; let skipped = 0;
   const flagged = new Set<string>((data as any).aiFields || []);
   changes.forEach(c => {
+    if (c.action === 'tracker') return;   // tracker changes are saved through the MOU tracker, not into the report
     if (c.action === 'set') {
       next = setIn(next, c.path, c.value);
       if (AI_PILL_PATHS.has(c.path)) flagged.add(c.path);
@@ -247,7 +269,7 @@ function snapshot(data: ReportData) {
   return { country: data.country, fields, lists };
 }
 
-function systemPrompt(data: ReportData, contentLang: Lang) {
+function systemPrompt(data: ReportData, contentLang: Lang, mous: MOU[] = []) {
   const language = contentLang === 'ar' ? 'Arabic' : 'English';
   const fieldDoc = FIELDS.map(f => `- ${f.path} [${f.kind}] ${f.en}${f.hint ? ` — ${f.hint}` : ''}`).join('\n');
   const listDoc = LISTS.map(l => `- ${l.path}${l.max ? ` (max ${l.max} items)` : ''} — ${l.en}. Item: ${l.stringItems ? 'a plain string' : JSON.stringify(Object.fromEntries(Object.entries(l.item).map(([k, f]) => [k, f.options ? f.options.join('|') : `${f.kind}${f.hint ? ` (${f.hint})` : ''}`])))}`).join('\n');
@@ -268,6 +290,15 @@ ${fieldDoc}
 
 Lists (action "add" or "edit"):
 ${listDoc}
+
+MOU tracker (MOHRE's register of MoUs; its MoUs for this country already appear in the report's agreements section):
+${JSON.stringify(mous.map(m => ({ mouId: m.id, title: m.title_en || m.title_ar, title_ar: m.title_ar, status: m.status, signed: m.signed_date, expiry: m.expiry_date, organization: m.organization_name_en || m.organization_name_ar })))}
+To change the tracker use action "tracker" with path:
+- "mou.addUpdate": log an update or meeting on an MoU. valueJson {"mouId","title","description","type": ${UPDATE_TYPES.join('|')},"date"}
+- "mou.setStatus": change an MoU's status. valueJson {"mouId","status": ${MOU_STATUSES.join('|')}}
+- "mou.addAction": add a follow-up action item. valueJson {"mouId","title","assigned_to","due_date"}
+- "mou.create": register a new MoU for this country. valueJson {"title","organization","type": ${MOU_TYPES.join('|')},"signed_date","expiry_date","status","notes"}
+Prefer the tracker for MOHRE MoUs; use "bilateralAgreements" only for agreements that are not MOHRE MoUs (e.g. other UAE Government agreements). Never duplicate a tracker MoU into bilateralAgreements.
 
 Current report data (JSON, long texts shortened):
 ${JSON.stringify(snapshot(data))}`;
@@ -290,7 +321,7 @@ const RESPONSE_SCHEMA = {
   },
 };
 
-export async function askAssistant(history: ChatMsg[], data: ReportData, contentLang: Lang, uiLang: Lang, apiKey: string): Promise<{ reply: string; changes: Change[]; provider?: string }> {
+export async function askAssistant(history: ChatMsg[], data: ReportData, contentLang: Lang, uiLang: Lang, apiKey: string, mous: MOU[] = []): Promise<{ reply: string; changes: Change[]; provider?: string }> {
   const messages = history.filter(m => !m.error).slice(-12).map(m => ({
     role: m.role,
     content: m.role === 'assistant' && m.changes?.length ? `${m.content}\n[Proposed changes: ${m.changes.map(c => `${c.action} ${c.path}${c.index !== undefined ? `#${c.index}` : ''}`).join(', ')}${m.applied ? ' — applied by the user' : ''}]` : m.content,
@@ -301,7 +332,8 @@ export async function askAssistant(history: ChatMsg[], data: ReportData, content
     body: JSON.stringify({
       model: 'gemini-3.5-flash',
       providerId: getSelectedProvider() || undefined,
-      system: systemPrompt(data, contentLang),
+      ...aiContext('chat'),
+      system: systemPrompt(data, contentLang, mous),
       messages,
       config: { responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0.2 },
     }),
@@ -316,5 +348,5 @@ export async function askAssistant(history: ChatMsg[], data: ReportData, content
     try { out = m ? JSON.parse(m[0]) : null; } catch { out = null; }
   }
   if (!out) return { reply: text || (uiLang === 'ar' ? 'لم أتمكن من فهم الرد.' : 'I could not read the reply.'), changes: [], provider: json.provider };
-  return { reply: str(out.reply), changes: validateChanges(out.changes, data, contentLang), provider: json.provider };
+  return { reply: str(out.reply), changes: validateChanges(out.changes, data, contentLang, mous), provider: json.provider };
 }
