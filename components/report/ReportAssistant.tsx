@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, X, Send, Loader2, Check, Undo2, MessageSquareText, Trash2 } from 'lucide-react';
+import { Sparkles, X, Send, Loader2, Check, Undo2, MessageSquareText, Trash2, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
+import { readAttachment, Attachment, ACCEPT } from '../../services/fileExtract';
 import { ReportData } from '../../types';
 import { askAssistant, applyChanges, ChatMsg, Change } from '../../services/reportAssistant';
 import { Compass } from '../../services/aiProviders';
@@ -19,7 +20,7 @@ const T = {
       'Write the executive summary from what is already in the report.',
       'Log the JCM held on 3 December on the domestic workers MoU in the MOU tracker and mark it active.',
     ],
-    ph: 'Type or paste… (Enter to send, Shift+Enter for a new line)', send: 'Send',
+    ph: 'Type, paste or attach a file… (Enter to send)', send: 'Send',
     apply: (n: number) => `Apply ${n} change${n === 1 ? '' : 's'}`, applied: 'Applied', undo: 'Undo', undone: 'Undone',
     none: 'No changes proposed.', thinking: 'Thinking…', clear: 'Clear chat', skipped: (n: number) => `${n} not added (list is full).`,
     replace: 'replaces', add: 'adds', edit: 'updates', tracker: 'saved to the MOU tracker',
@@ -35,7 +36,7 @@ const T = {
       'اكتب الملخص التنفيذي مما هو موجود في التقرير.',
       'سجّل اجتماع اللجنة المشتركة في 3 ديسمبر على مذكرة العمالة المساعدة في المتتبع واجعل حالتها سارية.',
     ],
-    ph: 'اكتب أو الصق… (Enter للإرسال، Shift+Enter لسطر جديد)', send: 'إرسال',
+    ph: 'اكتب أو الصق أو أرفق ملفاً… (Enter للإرسال)', send: 'إرسال',
     apply: (n: number) => `تطبيق ${n} ${n === 1 ? 'تعديل' : 'تعديلات'}`, applied: 'تم التطبيق', undo: 'تراجع', undone: 'تم التراجع',
     none: 'لا توجد تعديلات مقترحة.', thinking: 'جارٍ التفكير…', clear: 'مسح المحادثة', skipped: (n: number) => `لم يُضف ${n} (القائمة ممتلئة).`,
     replace: 'يستبدل', add: 'يضيف', edit: 'يحدّث', tracker: 'يُحفظ في متتبع مذكرات التفاهم',
@@ -61,6 +62,21 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
   const t = T[uiLang];
   const [open, setOpen] = useState(initialOpen);
   const [notConnected, setNotConnected] = useState(false);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [reading, setReading] = useState(0);
+  const [fileErr, setFileErr] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const addFiles = async (list: FileList | File[] | null) => {
+    const arr = Array.from(list || []).slice(0, 5);
+    if (!arr.length) return;
+    setFileErr(''); setReading(n => n + arr.length);
+    for (const f of arr) {
+      try { const a = await readAttachment(f); setFiles(x => [...x, a].slice(-5)); }
+      catch (e: any) { setFileErr(e.message || String(e)); }
+      finally { setReading(n => n - 1); }
+    }
+  };
   /* the builder's top-bar "Assistant" button opens the panel */
   useEffect(() => { const o = () => setOpen(true); window.addEventListener('irv2-open-assistant', o); return () => window.removeEventListener('irv2-open-assistant', o); }, []);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
@@ -81,10 +97,11 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
 
   const send = async (text?: string) => {
-    const content = (text ?? input).trim();
-    if (!content || busy) return;
-    const history: ChatMsg[] = [...msgs, { role: 'user', content }];
-    setMsgs(history); setInput(''); setBusy(true);
+    const typed = (text ?? input).trim();
+    if ((!typed && !files.length) || busy || reading) return;
+    const content = typed || (uiLang === 'ar' ? 'حدّث التقرير من الملف المرفق.' : 'Update the report from the attached file.');
+    const history: ChatMsg[] = [...msgs, { role: 'user', content, ...(files.length ? { files } : {}) }];
+    setMsgs(history); setInput(''); setFiles([]); setBusy(true);
     try {
       const r = await askAssistant(history, data, contentLang, uiLang, apiKey, trackerMous);
       if (r.provider) setProvider(r.provider);
@@ -169,7 +186,10 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
             )}
 
             {msgs.map((m, i) => m.role === 'user' ? (
-              <div key={i} className="flex justify-end"><div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-ee-sm bg-[#0d2c4f] px-3.5 py-2 text-sm text-white">{m.content}</div></div>
+              <div key={i} className="flex flex-col items-end gap-1">
+                {!!m.files?.length && <div className="flex max-w-[88%] flex-wrap justify-end gap-1">{m.files.map((f, k) => <span key={k} data-sent-file className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">{f.kind === 'image' ? <ImageIcon size={12} /> : <FileText size={12} />}{f.name}</span>)}</div>}
+                <div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-ee-sm bg-[#0d2c4f] px-3.5 py-2 text-sm text-white">{m.content}</div>
+              </div>
             ) : (
               <div key={i} className="space-y-2">
                 {m.content && <div className={`max-w-[95%] whitespace-pre-wrap rounded-2xl rounded-es-sm px-3.5 py-2 text-sm ${m.error ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200' : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'}`}>{m.content}</div>}
@@ -206,13 +226,32 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
             <div ref={endRef} />
           </div>
 
-          <div className="border-t border-slate-200 p-3 dark:border-slate-700">
+          <div className={`border-t border-slate-200 p-3 dark:border-slate-700 ${dragOver ? 'bg-amber-50' : ''}`}
+            onDragOver={e => { if (!blocked) { e.preventDefault(); setDragOver(true); } }} onDragLeave={() => setDragOver(false)}
+            onDrop={e => { e.preventDefault(); setDragOver(false); if (!blocked) addFiles(e.dataTransfer.files); }}>
+            {(files.length > 0 || reading > 0 || fileErr) && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                {files.map((f, k) => (
+                  <span key={k} data-attachment className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700">
+                    {f.kind === 'image' ? <ImageIcon size={13} className="shrink-0 text-[#24527f]" /> : <FileText size={13} className="shrink-0 text-[#24527f]" />}
+                    <span className="truncate">{f.name}</span>
+                    <span className="shrink-0 text-slate-400">{f.kind === 'image' ? `${f.images?.length} ${uiLang === 'ar' ? 'صورة' : f.images?.length === 1 ? 'picture' : 'pictures'}` : `${(f.text?.length || 0) < 1000 ? (f.text?.length || 0) : `${Math.round((f.text?.length || 0) / 100) / 10}k`} ${uiLang === 'ar' ? 'حرف' : 'chars'}`}{f.note ? ` · ${f.note}` : ''}</span>
+                    <button type="button" aria-label="Remove" onClick={() => setFiles(x => x.filter((_, j) => j !== k))} className="text-slate-400 hover:text-red-600"><X size={13} /></button>
+                  </span>
+                ))}
+                {reading > 0 && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" />{uiLang === 'ar' ? 'جارٍ قراءة الملف…' : 'Reading file…'}</span>}
+                {fileErr && <span data-file-error className="text-xs text-red-600">{fileErr}</span>}
+              </div>
+            )}
+            <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" data-file-input onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
             <div className="flex items-end gap-2 rounded-xl border border-slate-300 bg-white p-1.5 focus-within:border-[#24527f] focus-within:ring-2 focus-within:ring-[#24527f]/15 dark:border-slate-600 dark:bg-slate-900">
               <textarea ref={boxRef} rows={2} value={input} placeholder={t.ph} dir="auto" disabled={!!blocked}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
                 className="max-h-48 min-h-[44px] flex-1 resize-y bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none dark:text-white" />
-              <button type="button" aria-label={t.send} onClick={() => send()} disabled={busy || !input.trim() || !!blocked}
+              <button type="button" data-attach aria-label={uiLang === 'ar' ? 'إرفاق ملف' : 'Attach a file'} title={uiLang === 'ar' ? 'إرفاق ملف (PDF، Word، Excel، صورة…)' : 'Attach a file (PDF, Word, Excel, picture…)'} onClick={() => fileRef.current?.click()} disabled={!!blocked || busy}
+                className="rounded-lg p-2.5 text-slate-500 hover:bg-slate-100 hover:text-[#0d2c4f] disabled:opacity-40"><Paperclip size={16} /></button>
+              <button type="button" aria-label={t.send} onClick={() => send()} disabled={busy || reading > 0 || (!input.trim() && !files.length) || !!blocked}
                 className="rounded-lg bg-[#0d2c4f] p-2.5 text-white hover:bg-[#24527f] disabled:opacity-40"><Send size={16} className="rtl:-scale-x-100" /></button>
             </div>
           </div>
