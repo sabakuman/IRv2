@@ -244,13 +244,18 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
               </div>
             )}
             <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" data-file-input onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+            <div className="mb-2 flex items-center gap-2">
+              <button type="button" data-attach onClick={() => fileRef.current?.click()} disabled={!!blocked || busy}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#d9c49a] bg-[#fbf6ec] px-3 text-[13px] font-semibold text-[#5c4a22] hover:bg-[#f6ecd6] disabled:opacity-40">
+                <Paperclip size={15} className="text-[#a3803f]" />{uiLang === 'ar' ? 'إرفاق ملف' : 'Attach file'}
+              </button>
+              <span className="text-[11px] text-slate-500">{uiLang === 'ar' ? 'PDF، Word، Excel، صور — أو اسحبها هنا' : 'PDF, Word, Excel, pictures — or drag them here'}</span>
+            </div>
             <div className="flex items-end gap-2 rounded-xl border border-slate-300 bg-white p-1.5 focus-within:border-[#24527f] focus-within:ring-2 focus-within:ring-[#24527f]/15 dark:border-slate-600 dark:bg-slate-900">
               <textarea ref={boxRef} rows={2} value={input} placeholder={t.ph} dir="auto" disabled={!!blocked}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
                 className="max-h-48 min-h-[44px] flex-1 resize-y bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none dark:text-white" />
-              <button type="button" data-attach aria-label={uiLang === 'ar' ? 'إرفاق ملف' : 'Attach a file'} title={uiLang === 'ar' ? 'إرفاق ملف (PDF، Word، Excel، صورة…)' : 'Attach a file (PDF, Word, Excel, picture…)'} onClick={() => fileRef.current?.click()} disabled={!!blocked || busy}
-                className="rounded-lg p-2.5 text-slate-500 hover:bg-slate-100 hover:text-[#0d2c4f] disabled:opacity-40"><Paperclip size={16} /></button>
               <button type="button" aria-label={t.send} onClick={() => send()} disabled={busy || reading > 0 || (!input.trim() && !files.length) || !!blocked}
                 className="rounded-lg bg-[#0d2c4f] p-2.5 text-white hover:bg-[#24527f] disabled:opacity-40"><Send size={16} className="rtl:-scale-x-100" /></button>
             </div>
