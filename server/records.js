@@ -24,6 +24,7 @@
  */
 import crypto from 'crypto';
 import { sessionUser, isAdminRequest } from './auth.js';
+import { syncReport } from './mousync.js';
 
 const all = (db, sql, p = []) => new Promise((ok, no) => db.all(sql, p, (e, r) => (e ? no(e) : ok(r))));
 const get = (db, sql, p = []) => new Promise((ok, no) => db.get(sql, p, (e, r) => (e ? no(e) : ok(r))));
@@ -170,7 +171,8 @@ export function createRecordsRoutes(app, db) {
         [id, userId, title, status, updatedAt, dataText]);
       const user = await sessionUser(db, req);
       await addVersion(db, { reportId: id, kind: req.body?.versionKind === 'completed' || (status === 'completed' && prev?.status !== 'completed') ? 'completed' : 'save', title, status, dataText, user });
-      res.json({ success: true });
+      const mousAdded = await syncReport(db, { id, title, data }).catch(e => { console.error('[mou sync]', e.message); return 0; });
+      res.json({ success: true, mousAdded });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 

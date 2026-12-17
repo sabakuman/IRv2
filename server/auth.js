@@ -185,6 +185,40 @@ export function createAuthRoutes(app, db) {
     res.json({ success: true });
   });
 
+  /* ---------- your own account (Settings) ---------- */
+  app.put('/api/me', auth, async (req, res) => {
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 100);
+    if (!fullName) return res.status(400).json({ error: 'Your name cannot be empty.' });
+    await run(db, 'UPDATE users SET fullName = ? WHERE id = ?', [fullName, req.user.id]);
+    const u = await get(db, 'SELECT * FROM users WHERE id = ?', [req.user.id]);
+    res.json(publicUser(u, { self: true }));
+  });
+
+  // Change your password: needs the current one; other devices are signed out
+  app.post('/api/me/password', auth, async (req, res) => {
+    const current = String(req.body?.current || '');
+    const next = String(req.body?.password || '');
+    if (!checkPassword(req.user.password, current).ok) return res.status(400).json({ error: 'Your current password is not correct.', code: 'current' });
+    if (next.length < 8) return res.status(400).json({ error: 'The new password must be at least 8 characters.', code: 'short' });
+    if (next === current) return res.status(400).json({ error: 'The new password must be different from the current one.', code: 'same' });
+    await run(db, 'UPDATE users SET password = ? WHERE id = ?', [hashPassword(next), req.user.id]);
+    const token = String(req.headers['x-session'] || '');
+    await run(db, 'DELETE FROM sessions WHERE userId = ? AND token != ?', [req.user.id, token]);
+    res.json({ success: true });
+  });
+
+  app.get('/api/me/sessions', auth, async (req, res) => {
+    const rows = await all(db, 'SELECT createdAt, expiresAt, token FROM sessions WHERE userId = ? AND expiresAt > ? ORDER BY createdAt DESC', [req.user.id, new Date().toISOString()]);
+    const token = String(req.headers['x-session'] || '');
+    res.json(rows.map(r => ({ createdAt: r.createdAt, expiresAt: r.expiresAt, current: r.token === token })));
+  });
+
+  app.post('/api/me/sign-out-others', auth, async (req, res) => {
+    const token = String(req.headers['x-session'] || '');
+    const r = await run(db, 'DELETE FROM sessions WHERE userId = ? AND token != ?', [req.user.id, token]);
+    res.json({ success: true, signedOut: r.changes || 0 });
+  });
+
   // Password: yourself, or an admin for anyone
   app.post('/api/users/:id/password', auth, async (req, res) => {
     if (req.user.id !== req.params.id && req.user.role !== 'admin') return res.status(403).json({ error: 'Not allowed.' });

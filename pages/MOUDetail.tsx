@@ -1,4 +1,5 @@
 
+import MOUReportLinks from '../components/mou/MOUReportLinks';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
@@ -282,8 +283,8 @@ const MOUDetail: React.FC = () => {
       </button>
 
       {/* Header Profile Section */}
-      <div className="bg-white dark:bg-gray-800 rounded-3xl shadow-xl shadow-gray-200/50 dark:shadow-none border border-gray-100 dark:border-gray-700 overflow-hidden">
-        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-8">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#dde2e8] dark:border-gray-700 overflow-hidden">
+        <div className="p-8">
            <div className="flex flex-col md:flex-row justify-between items-start gap-6">
               <div className="flex items-center gap-6">
                 {mou.flag_url ? (
@@ -295,7 +296,7 @@ const MOUDetail: React.FC = () => {
                 )}
                 <div>
                   <div className="flex items-center gap-3 flex-wrap">
-                    <h1 className="text-3xl font-black text-gray-900 dark:text-white">{title}</h1>
+                    <h1 className="text-3xl font-bold text-primary dark:text-white">{title}</h1>
                     <Badge color="blue">{t(mou.status as any)}</Badge>
                   </div>
                   <div className="flex items-center gap-6 mt-3 text-muted-foreground font-medium">
@@ -321,6 +322,8 @@ const MOUDetail: React.FC = () => {
               </div>
            </div>
         </div>
+
+        <MOUReportLinks mouId={mou.id} ar={language === 'ar'} source={(mou as any).source} sourceReportId={(mou as any).source_report_id} />
 
         {/* Tab Navigation */}
         <div className="flex border-b border-gray-50 dark:border-gray-700 px-8">
