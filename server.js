@@ -10,6 +10,7 @@ import { seedInitialReport } from './server/seedReport.js';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { initAIProviders, createAIProviderRoutes, resolveProvider, callProvider } from './server/ai_providers.js';
+import { initAuth, createAuthRoutes } from './server/auth.js';
 
 // SQLite requires CommonJS import style in some environments
 const require = createRequire(import.meta.url);
@@ -37,6 +38,7 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
     initializeDatabase();
     initializeMOUDatabase(db);
     initAIProviders(db);
+    initAuth(db);
   }
 });
 
@@ -246,39 +248,8 @@ app.post('/api/ai/generate', async (req, res) => {
   }
 });
 
-// Login
-app.post('/api/login', (req, res) => {
-  const { email, password } = req.body;
-  db.get("SELECT * FROM users WHERE (lower(email) = lower(?) OR id = ?) AND password = ?", [email, email, password], (err, row) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (row) res.json(row);
-    else res.status(401).json({ error: 'Invalid credentials' });
-  });
-});
-
-app.get('/api/users', (req, res) => {
-  db.all("SELECT * FROM users", [], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(rows);
-  });
-});
-
-app.post('/api/users', (req, res) => {
-  const { id, email, fullName, role, password, avatarUrl } = req.body;
-  db.run("INSERT INTO users (id, email, fullName, role, password, avatarUrl) VALUES (?, ?, ?, ?, ?, ?)", 
-    [id, email, fullName, role, password, avatarUrl], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
-
-app.delete('/api/users/:id', (req, res) => {
-  if (req.params.id === 'u-admin') return res.status(403).send("Cannot delete root admin");
-  db.run("DELETE FROM users WHERE id = ?", [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
+// Login, sign-up, sessions and user management (server/auth.js)
+createAuthRoutes(app, db);
 
 // Reports
 app.get('/api/reports', (req, res) => {
@@ -496,26 +467,8 @@ app.post('/api/logs', (req, res) => {
 app.use('/api/mou', createMOURoutes(db));
 
 // User API Updates
-app.post('/api/users/:id/password', (req, res) => {
-  db.run("UPDATE users SET password = ? WHERE id = ?", [req.body.password, req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
 
-app.post('/api/users/:id/apikey', (req, res) => {
-  db.run("UPDATE users SET apiKey = ? WHERE id = ?", [req.body.apiKey, req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    db.get("SELECT * FROM users WHERE id = ?", [req.params.id], (e, row) => res.json(row));
-  });
-});
 
-app.post('/api/users/:id/role', (req, res) => {
-  db.run("UPDATE users SET role = ? WHERE id = ?", [req.body.role, req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
-});
 
   // Frontend
   if (process.env.NODE_ENV !== 'production') {

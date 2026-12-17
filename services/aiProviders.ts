@@ -40,7 +40,7 @@ const SELECT_KEY = 'irv2_ai_provider';
 export const getSelectedProvider = (): string => { try { return localStorage.getItem(SELECT_KEY) || ''; } catch { return ''; } };
 export const setSelectedProvider = (id: string) => { try { id ? localStorage.setItem(SELECT_KEY, id) : localStorage.removeItem(SELECT_KEY); } catch { /* storage blocked */ } };
 
-const adminHeaders = (userId?: string) => ({ 'Content-Type': 'application/json', 'x-user-id': userId || '' });
+const adminHeaders = (_userId?: string) => ({ 'Content-Type': 'application/json' }); // session token is added to every /api request
 
 async function json<T>(res: Response): Promise<T> {
   const j = await res.json().catch(() => ({}));

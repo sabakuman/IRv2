@@ -1,6 +1,12 @@
 import { Report, AuditLog, UserProfile, LetterLog, LetterLogNote } from '../types';
 
 const API_URL = '/api';
+const jsonPost = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const ok = async (res: Response) => {
+  if (res.ok) return res;
+  const j = await res.json().catch(() => ({}));
+  throw new Error((j as any).error || `Request failed (${res.status})`);
+};
 
 export const MockService = {
   // --- Auth ---
@@ -104,48 +110,26 @@ export const MockService = {
     });
   },
 
-  // --- Users ---
+  // --- Users --- (admin calls need a logged-in admin; errors are thrown with the server's message)
   getUsers: async (): Promise<UserProfile[]> => {
     const res = await fetch(`${API_URL}/users`);
     return res.ok ? await res.json() : [];
   },
 
-  addUser: async (user: UserProfile): Promise<void> => {
-    await fetch(`${API_URL}/users`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(user)
-    });
-  },
-
-  deleteUser: async (id: string): Promise<void> => {
-    await fetch(`${API_URL}/users/${id}`, { method: 'DELETE' });
-  },
-
-  updatePassword: async (userId: string, newPass: string): Promise<void> => {
-    await fetch(`${API_URL}/users/${userId}/password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: newPass })
-    });
-  },
-
+  addUser: async (user: UserProfile): Promise<void> => { await ok(await fetch(`${API_URL}/users`, jsonPost(user))); },
+  deleteUser: async (id: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${id}`, { method: 'DELETE' })); },
+  updatePassword: async (userId: string, newPass: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/password`, jsonPost({ password: newPass }))); },
   updateApiKey: async (userId: string, apiKey: string): Promise<UserProfile | null> => {
-    const res = await fetch(`${API_URL}/users/${userId}/apikey`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey })
-    });
+    const res = await fetch(`${API_URL}/users/${userId}/apikey`, jsonPost({ apiKey }));
     return res.ok ? await res.json() : null;
   },
-
-  updateUserRole: async (userId: string, role: string): Promise<void> => {
-    await fetch(`${API_URL}/users/${userId}/role`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role })
-    });
+  updateUserRole: async (userId: string, role: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/role`, jsonPost({ role }))); },
+  approveUser: async (userId: string, role: 'user' | 'admin'): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/approve`, jsonPost({ role }))); },
+  rejectUser: async (userId: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/reject`, jsonPost({}))); },
+  pendingCount: async (): Promise<number> => {
+    try { const r = await fetch(`${API_URL}/users/pending-count`); return r.ok ? (await r.json()).count || 0 : 0; } catch { return 0; }
   },
+  signUp: async (form: { fullName: string; email: string; password: string; note?: string }): Promise<void> => { await ok(await fetch(`${API_URL}/signup`, jsonPost(form))); },
 
   // --- Announcements ---
   getAnnouncement: async (): Promise<any> => {
