@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Sparkles, Loader2, Eye, EyeOff, FileDown, CheckCircle2, Check, Plus, Trash2, ChevronUp, ChevronDown,
-  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff,
+  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff, History as HistoryIcon,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { useLanguage } from '../context/LanguageContext';
@@ -17,6 +17,8 @@ import ReportAssistant from '../components/report/ReportAssistant';
 import { setAIReport, AppSettings } from '../services/aiProviders';
 import { listMous, trackerForCountry, shownTracker } from '../services/mouTracker';
 import { MOU } from '../types_mou';
+import { ReportVersion } from '../services/mockService';
+import { VERSION_KIND, kindLabel } from '../components/report/versionLabels';
 
 /* =====================================================================
    Report Builder — one page to prepare the bilateral report.
@@ -62,6 +64,8 @@ const UI = {
     remitHint: 'In dirhams (AED). A USD figure is converted at 3.6725 in the report.',
     tableBtn: 'Insert a table (or edit the table where the cursor is)', tableBtnShort: 'Table', tableTitle: 'Table', tableCol: 'column', tableRow: 'row', tableHead: 'Heading', tableSave: 'Insert table', tableRemove: 'Remove table', tableLimit: (c: number, r: number) => `Up to ${c} columns and ${r} rows so it fits on the page. First row is the heading.`,
     pageTitle: 'Page title', pageTitleHint: 'Leave empty to use the standard title shown in grey. Changes this page and its line in the contents.', resetTitle: 'Use standard title',
+    history: 'History', historyHint: 'Saved copies of this report', historyLede: 'A copy is kept on save (saves within 10 minutes count as one), and always when the report is completed, its PDF is opened or printed, or its round is closed.', historyEmpty: 'No saved copies yet. Save the report to create the first one.', view: 'View', restore: 'Restore',
+    restoreConfirm: 'Restore this copy? The current version is saved as a copy first, so nothing is lost.', restoreUnsaved: 'You have unsaved changes. They will be lost if you restore without saving. Continue?',
     closedRound: 'Closed round (record)', roundN: (n: number) => `Round ${n}`, nextRound: 'Start next round', nextRoundHint: 'Close this meeting round as a record and start the next one for this country',
     nextRoundTitle: (n: number) => `Start round ${n}`, nextRoundLede: (n: number) => `Round ${n} will be closed and kept as a read-only record. Nothing in it is lost. Tell me what happened to each discussion point:`,
     roundPointsQ: 'Points for discussion', roundNoPoints: 'This report has no discussion points.', outDone: 'Agreed / done', outCarry: 'Carry forward', outDrop: 'Dropped',
@@ -126,6 +130,8 @@ const UI = {
     remitHint: 'بالدرهم الإماراتي. أي رقم بالدولار يُحوَّل في التقرير بسعر 3.6725.',
     tableBtn: 'إدراج جدول (أو تعديل الجدول عند موضع المؤشر)', tableBtnShort: 'جدول', tableTitle: 'جدول', tableCol: 'عمود', tableRow: 'صف', tableHead: 'عنوان', tableSave: 'إدراج الجدول', tableRemove: 'حذف الجدول', tableLimit: (c: number, r: number) => `بحد أقصى ${c} أعمدة و${r} صفوف حتى يتسع في الصفحة. الصف الأول هو العناوين.`,
     pageTitle: 'عنوان الصفحة', pageTitleHint: 'اتركه فارغاً لاستخدام العنوان الافتراضي الظاهر بالرمادي. يغيّر عنوان هذه الصفحة وسطرها في الفهرس.', resetTitle: 'العنوان الافتراضي',
+    history: 'السجل', historyHint: 'النسخ المحفوظة من هذا التقرير', historyLede: 'تُحفظ نسخة عند الحفظ (عمليات الحفظ خلال 10 دقائق تُعد نسخة واحدة)، ودائماً عند اكتمال التقرير أو فتح ملف PDF أو طباعته أو إغلاق الجولة.', historyEmpty: 'لا توجد نسخ محفوظة بعد. احفظ التقرير لإنشاء أول نسخة.', view: 'عرض', restore: 'استعادة',
+    restoreConfirm: 'استعادة هذه النسخة؟ ستُحفظ النسخة الحالية أولاً، فلا يُفقد شيء.', restoreUnsaved: 'لديك تغييرات غير محفوظة وستُفقد إذا استعدت دون حفظ. هل تريد المتابعة؟',
     closedRound: 'جولة مغلقة (سجل)', roundN: (n: number) => `الجولة ${n}`, nextRound: 'بدء الجولة التالية', nextRoundHint: 'إغلاق جولة الاجتماع هذه كسجل وبدء الجولة التالية لهذه الدولة',
     nextRoundTitle: (n: number) => `بدء الجولة ${n}`, nextRoundLede: (n: number) => `ستُغلق الجولة ${n} وتُحفظ كسجل للقراءة فقط، ولن يُفقد منها شيء. حدد ما آل إليه كل محور نقاش:`,
     roundPointsQ: 'محاور النقاش', roundNoPoints: 'لا توجد محاور نقاش في هذا التقرير.', outDone: 'تم الاتفاق', outCarry: 'يُستكمل', outDrop: 'لم يعد مطروحاً',
@@ -592,6 +598,9 @@ export default function ReportBuilder() {
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [appAI, setAppAI] = useState(true);
   const [roundOpen, setRoundOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [versions, setVersions] = useState<ReportVersion[] | null>(null);
+  const openHistory = async () => { setHistoryOpen(true); setVersions(null); setVersions(await MockService.listVersions(reportId)); };
   const [roundChoice, setRoundChoice] = useState<('done' | 'carry' | 'dropped')[]>([]);
   const [keepUpdates, setKeepUpdates] = useState(true);
   useEffect(() => { AppSettings.get().then(r => setAppAI(r.aiEnabled)); }, []);
@@ -762,10 +771,10 @@ export default function ReportBuilder() {
     title: title.trim() || `${data.country || ui.untitled}${data.reportDate ? ` — ${data.reportDate}` : ''}`,
     status: st, updatedAt: new Date().toISOString(), data,
   });
-  const save = async (st: 'draft' | 'completed' = status) => {
+  const save = async (st: 'draft' | 'completed' = status, markComplete = false) => {
     if ((data as any).frozen) return;
     setSaving('saving');
-    try { await MockService.saveReport(buildReport(st)); }
+    try { await MockService.saveReport(buildReport(st), markComplete ? { versionKind: 'completed' } : undefined); }
     catch (e: any) { setSaving('idle'); setError(e.message || String(e)); throw e; }
     setStatus(st); setDirty(false); setSaving('saved');
     // first save of a new report: put the id in the address without reloading the builder
@@ -812,7 +821,7 @@ export default function ReportBuilder() {
     if (!data.country.trim() || !data.reportDate) { setError(ui.required); return; }
     if (!force && aiSet.size) { setConfirmComplete(true); return; }
     setConfirmComplete(false);
-    await save('completed');
+    await save('completed', true);
   };
   const openPdf = async () => {
     if (dirty || !id) await save();
@@ -1440,6 +1449,7 @@ export default function ReportBuilder() {
         </button>
         {!frozen && <button onClick={() => save().catch(() => {})} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><Save size={15} />{ui.save}</button>}
         {!frozen && <button data-next-round onClick={openNextRound} disabled={!data.country.trim()} title={ui.nextRoundHint} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40 dark:border-sky-700 dark:bg-sky-900/30 dark:text-sky-200"><GitBranchPlus size={15} />{ui.nextRound}</button>}
+        <button data-history onClick={openHistory} title={ui.historyHint} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><HistoryIcon size={15} />{ui.history}</button>
         <button onClick={openPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><FileDown size={15} />{ui.pdf}</button>
         {!frozen && <button onClick={() => complete()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d2c4f] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#24527f]"><CheckCircle2 size={15} />{ui.complete}</button>}
       </header>
@@ -1450,6 +1460,40 @@ export default function ReportBuilder() {
           <span className="min-w-0 flex-1">{ui.frozenNote(roundNo, (data as any).frozenAt ? new Date((data as any).frozenAt).toLocaleDateString() : '', (data as any).frozenBy || '')}</span>
           {(data as any).nextRoundId && <button onClick={() => navigate(`/wizard/${(data as any).nextRoundId}`)} className="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-800">{ui.goNextRound}</button>}
           {user?.role === 'admin' && <button onClick={reopenRound} className="text-xs font-semibold text-sky-800 underline dark:text-sky-200">{ui.reopen}</button>}
+        </div>
+      )}
+
+      {historyOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setHistoryOpen(false)}>
+          <div data-history-panel className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+              <HistoryIcon size={18} className="mt-0.5 text-[#24527f]" />
+              <div className="min-w-0 flex-1"><div className="font-bold text-[#0d2c4f] dark:text-white">{ui.history}</div><p className="text-xs text-slate-500">{ui.historyLede}</p></div>
+              <button onClick={() => setHistoryOpen(false)} className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={18} /></button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              {versions === null ? <div className="flex items-center gap-2 p-3 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" />…</div>
+                : versions.length === 0 ? <p className="p-3 text-sm text-slate-500">{ui.historyEmpty}</p>
+                : versions.map(v => (
+                  <div key={v.id} data-version className="mb-1.5 flex items-center gap-2 rounded-lg border border-slate-200 p-2.5 dark:border-slate-700">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${(VERSION_KIND[v.kind] || VERSION_KIND.save).cls}`}>{kindLabel(v.kind, uiLang)}</span>
+                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{new Date(v.at).toLocaleString(uiLang === 'ar' ? 'ar-AE' : 'en-GB')}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-slate-500">{v.userName || '—'} · {v.title}</div>
+                    </div>
+                    <button onClick={() => window.open(`#/version/${v.id}?lang=${lang}`, '_blank')} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200">{ui.view}</button>
+                    {!frozen && <button data-restore onClick={async () => {
+                      if (dirty && !window.confirm(ui.restoreUnsaved)) return;
+                      if (!window.confirm(ui.restoreConfirm)) return;
+                      try { await MockService.restoreVersion(v.id); const r = await MockService.getReportById(reportId); if (r) { setData(normalise(r.data)); setTitle(r.title); setStatus(r.status); setDirty(false); } setHistoryOpen(false); }
+                      catch (e: any) { setError(e.message || String(e)); }
+                    }} className="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-200">{ui.restore}</button>}
+                  </div>
+                ))}
+            </div>
+          </div>
         </div>
       )}
 

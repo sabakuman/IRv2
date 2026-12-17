@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { MockService } from '../services/mockService';
 import { useLanguage } from '../context/LanguageContext';
-import { LogOut, Home, FileText, Settings, Globe, Menu, Users, ShieldAlert, FileClock, Mail, Calendar, ChevronRight, ChevronLeft, FolderOpen } from 'lucide-react';
+import { LogOut, Home, FileText, Settings, Globe, Menu, Users, ShieldAlert, FileClock, Mail, Calendar, ChevronRight, ChevronLeft, FolderOpen, Archive as ArchiveIcon } from 'lucide-react';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { format, isPast, isFuture, parseISO } from 'date-fns';
 
@@ -96,6 +96,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
               </div>
               <div className="space-y-1 bg-primary-dark/30 rounded-xl p-2">
                 <NavItem icon={Users} label={language === 'ar' ? 'إدارة المستخدمين' : 'User Management'} path="/admin/users" badge={pendingUsers} />
+                <NavItem icon={ArchiveIcon} label={language === 'ar' ? 'الأرشيف' : 'Archive'} path="/archive" />
                 <NavItem icon={FileClock} label={language === 'ar' ? 'سجل النظام' : 'System Logs'} path="/admin/logs" />
               </div>
             </div>

@@ -1,6 +1,7 @@
 import { Report, AuditLog, UserProfile, LetterLog, LetterLogNote } from '../types';
 
 const API_URL = '/api';
+export interface ReportVersion { id: string; reportId: string; at: string; userName: string; kind: 'save' | 'completed' | 'exported' | 'round-closed' | 'before-restore' | 'restored'; title: string; status: string; country?: string; size: number }
 const jsonPost = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const ok = async (res: Response) => {
   if (res.ok) return res;
@@ -45,13 +46,24 @@ export const MockService = {
     }
   },
 
-  saveReport: async (report: Report): Promise<void> => {
-    await ok(await fetch(`${API_URL}/reports`, jsonPost(report)));
+  saveReport: async (report: Report, opts?: { versionKind?: 'completed' }): Promise<void> => {
+    await ok(await fetch(`${API_URL}/reports`, jsonPost({ ...report, ...(opts?.versionKind ? { versionKind: opts.versionKind } : {}) })));
   },
 
   deleteReport: async (id: string, _role?: string): Promise<void> => {
     await ok(await fetch(`${API_URL}/reports/${id}`, { method: 'DELETE' }));
   },
+
+  /* History: saved copies of a report */
+  listVersions: async (reportId: string): Promise<ReportVersion[]> => {
+    const r = await fetch(`${API_URL}/reports/${reportId}/versions`); return r.ok ? r.json() : [];
+  },
+  getVersion: async (vid: string): Promise<(ReportVersion & { data: any }) | null> => {
+    const r = await fetch(`${API_URL}/report-versions/${vid}`); return r.ok ? r.json() : null;
+  },
+  restoreVersion: async (vid: string): Promise<void> => { await ok(await fetch(`${API_URL}/report-versions/${vid}/restore`, jsonPost({}))); },
+  markExported: async (reportId: string): Promise<void> => { try { await fetch(`${API_URL}/reports/${reportId}/exported`, jsonPost({})); } catch { /* best effort */ } },
+  getArchive: async (): Promise<ReportVersion[]> => { const r = await fetch(`${API_URL}/archive`); return r.ok ? r.json() : []; },
 
   /* Meeting rounds: close this report as a record and start the next one */
   startNextRound: async (id: string, outcomes: ('done' | 'carry' | 'dropped')[], keepUpdates: boolean): Promise<string> => {

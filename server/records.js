@@ -11,6 +11,12 @@
  * Bin
  *   Deleting a report moves it to a bin (admins can restore or delete for good).
  *
+ * History
+ *   Every report keeps copies of itself: on save (saves within 10 minutes by the same person
+ *   count as one; the last 50 are kept), and always when it is marked complete, when its PDF is
+ *   opened or printed, when a round is closed, and before a restore. Any copy can be viewed or
+ *   restored; admins see all completed and exported copies in the Archive.
+ *
  * AI controls
  *   - Admin switch "AI enabled" for the whole app.
  *   - A report marked "Confidential — no AI" is never sent to any AI provider.
@@ -30,11 +36,46 @@ export function initRecords(db) {
       id TEXT PRIMARY KEY, row TEXT, deletedAt TEXT, deletedBy TEXT
     )`);
     db.run(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)`);
+    db.run(`CREATE TABLE IF NOT EXISTS report_versions (
+      id TEXT PRIMARY KEY, reportId TEXT, at TEXT, userId TEXT, userName TEXT, kind TEXT,
+      title TEXT, status TEXT, country TEXT, hash TEXT, size INTEGER, data TEXT
+    )`);
+    db.run('CREATE INDEX IF NOT EXISTS idx_versions_report ON report_versions (reportId, at)');
     db.run(`CREATE TABLE IF NOT EXISTS ai_log (
       id TEXT PRIMARY KEY, at TEXT, userId TEXT, userName TEXT, provider TEXT,
       purpose TEXT, reportId TEXT, chars INTEGER, outcome TEXT
     )`);
   });
+}
+
+/* ---------- versions ---------- */
+const KEEP_SAVES = 50, MERGE_MINUTES = 10;
+const hashOf = (txt) => crypto.createHash('sha1').update(txt).digest('hex');
+export async function addVersion(db, { reportId, kind, title, status, dataText, user }) {
+  try {
+    let country = ''; try { country = JSON.parse(dataText).country || ''; } catch { /* ignore */ }
+    const h = hashOf(dataText);
+    const last = await get(db, 'SELECT * FROM report_versions WHERE reportId = ? ORDER BY at DESC LIMIT 1', [reportId]);
+    const now = new Date().toISOString();
+    if (kind === 'save' && last) {
+      if (last.hash === h) return;                                     // nothing changed
+      const recent = Date.parse(now) - Date.parse(last.at) < MERGE_MINUTES * 60000;
+      if (last.kind === 'save' && recent && last.userId === (user?.id || '')) {
+        await run(db, 'UPDATE report_versions SET at=?, title=?, status=?, country=?, hash=?, size=?, data=? WHERE id=?', [now, title, status, country, h, dataText.length, dataText, last.id]);
+        return;
+      }
+    }
+    if (kind === 'exported') {                                         // same content exported again: keep one
+      const lastExp = await get(db, "SELECT hash FROM report_versions WHERE reportId = ? AND kind = 'exported' ORDER BY at DESC LIMIT 1", [reportId]);
+      if (lastExp && lastExp.hash === h) return;
+    }
+    await run(db, 'INSERT INTO report_versions (id, reportId, at, userId, userName, kind, title, status, country, hash, size, data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [rid('v'), reportId, now, user?.id || '', user?.fullName || '', kind, title, status, country, h, dataText.length, dataText]);
+    if (kind === 'save') {
+      await run(db, `DELETE FROM report_versions WHERE reportId = ? AND kind = 'save' AND id NOT IN
+        (SELECT id FROM report_versions WHERE reportId = ? AND kind = 'save' ORDER BY at DESC LIMIT ${KEEP_SAVES})`, [reportId, reportId]);
+    }
+  } catch (e) { console.error('[VERSIONS]', e.message); }
 }
 
 /* ---------- settings ---------- */
@@ -123,8 +164,12 @@ export function createRecordsRoutes(app, db) {
         let d = null; try { d = JSON.parse(cur.data); } catch { d = null; }
         if (d?.frozen) return res.status(409).json({ error: 'This report is a closed meeting round and is kept as a record. It cannot be changed.', code: 'frozen' });
       }
+      const prev = cur ? await get(db, 'SELECT status FROM reports WHERE id = ?', [id]) : null;
+      const dataText = JSON.stringify(data);
       await run(db, 'INSERT OR REPLACE INTO reports (id, userId, title, status, updatedAt, data) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, userId, title, status, updatedAt, JSON.stringify(data)]);
+        [id, userId, title, status, updatedAt, dataText]);
+      const user = await sessionUser(db, req);
+      await addVersion(db, { reportId: id, kind: req.body?.versionKind === 'completed' || (status === 'completed' && prev?.status !== 'completed') ? 'completed' : 'save', title, status, dataText, user });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
@@ -159,6 +204,7 @@ export function createRecordsRoutes(app, db) {
   app.delete('/api/reports-bin/:id', async (req, res) => {
     if (!(await isAdminRequest(db, req))) return res.status(403).json({ error: 'Only administrators can empty the bin.' });
     await run(db, 'DELETE FROM reports_bin WHERE id = ?', [req.params.id]);
+    await run(db, 'DELETE FROM report_versions WHERE reportId = ?', [req.params.id]);   // delete for good = with its history
     res.json({ success: true });
   });
 
@@ -181,6 +227,7 @@ export function createRecordsRoutes(app, db) {
       const now = new Date().toISOString();
       const frozen = { ...old, round: { ...(old.round || {}), number: n }, frozen: true, frozenAt: now, frozenBy: u.fullName, roundOutcome: outcomes, nextRoundId: newId };
       await run(db, 'UPDATE reports SET data = ?, status = ?, updatedAt = ? WHERE id = ?', [JSON.stringify(frozen), 'archived', now, row.id]);
+      await addVersion(db, { reportId: row.id, kind: 'round-closed', title: row.title, status: 'archived', dataText: JSON.stringify(frozen), user: u });
       await run(db, 'INSERT INTO reports (id, userId, title, status, updatedAt, data) VALUES (?,?,?,?,?,?)', [newId, u.id, newTitle, 'draft', now, JSON.stringify(next)]);
       res.json({ success: true, id: newId });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -195,6 +242,55 @@ export function createRecordsRoutes(app, db) {
     delete d.frozen; delete d.frozenAt; delete d.frozenBy;
     await run(db, 'UPDATE reports SET data = ?, status = ? WHERE id = ?', [JSON.stringify(d), 'draft', row.id]);
     res.json({ success: true });
+  });
+
+  // History of one report (without the data)
+  app.get('/api/reports/:id/versions', async (req, res) => {
+    if (!(await sessionUser(db, req))) return res.status(401).json({ error: 'Please log in again.' });
+    const rows = await all(db, 'SELECT id, reportId, at, userName, kind, title, status, size FROM report_versions WHERE reportId = ? ORDER BY at DESC', [req.params.id]);
+    res.json(rows);
+  });
+  // The PDF was opened or printed: keep exactly what was handed out
+  app.post('/api/reports/:id/exported', async (req, res) => {
+    const u = await sessionUser(db, req);
+    if (!u) return res.status(401).json({ error: 'Please log in again.' });
+    const row = await get(db, 'SELECT * FROM reports WHERE id = ?', [req.params.id]);
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    await addVersion(db, { reportId: row.id, kind: 'exported', title: row.title, status: row.status, dataText: row.data, user: u });
+    res.json({ success: true });
+  });
+  // One saved copy (with its data), to view it
+  app.get('/api/report-versions/:vid', async (req, res) => {
+    if (!(await sessionUser(db, req))) return res.status(401).json({ error: 'Please log in again.' });
+    const v = await get(db, 'SELECT * FROM report_versions WHERE id = ?', [req.params.vid]);
+    if (!v) return res.status(404).json({ error: 'Not found' });
+    res.json({ ...v, data: JSON.parse(v.data) });
+  });
+  // Restore a copy: the current state is kept as a copy first, so nothing is lost
+  app.post('/api/report-versions/:vid/restore', async (req, res) => {
+    const u = await sessionUser(db, req);
+    if (!u) return res.status(401).json({ error: 'Please log in again.' });
+    const v = await get(db, 'SELECT * FROM report_versions WHERE id = ?', [req.params.vid]);
+    if (!v) return res.status(404).json({ error: 'Not found' });
+    const cur = await get(db, 'SELECT * FROM reports WHERE id = ?', [v.reportId]);
+    if (cur) {
+      let d = null; try { d = JSON.parse(cur.data); } catch { d = null; }
+      if (d?.frozen) return res.status(409).json({ error: 'This report is a closed round. An admin must reopen it before restoring an older copy.' });
+      await addVersion(db, { reportId: cur.id, kind: 'before-restore', title: cur.title, status: cur.status, dataText: cur.data, user: u });
+    }
+    let restored = null; try { restored = JSON.parse(v.data); } catch { restored = null; }
+    if (restored) { delete restored.frozen; delete restored.frozenAt; delete restored.frozenBy; }
+    const now = new Date().toISOString();
+    await run(db, 'INSERT OR REPLACE INTO reports (id, userId, title, status, updatedAt, data) VALUES (?,?,?,?,?,?)',
+      [v.reportId, cur?.userId || u.id, v.title, v.status === 'archived' ? 'draft' : (v.status || 'draft'), now, JSON.stringify(restored)]);
+    await addVersion(db, { reportId: v.reportId, kind: 'restored', title: v.title, status: v.status, dataText: JSON.stringify(restored), user: u });
+    res.json({ success: true });
+  });
+  // Archive (admins): every completed / exported / closed copy across all reports
+  app.get('/api/archive', async (req, res) => {
+    if (!(await isAdminRequest(db, req))) return res.status(403).json({ error: 'Only administrators can open the archive.' });
+    const rows = await all(db, "SELECT id, reportId, at, userName, kind, title, status, country, size FROM report_versions WHERE kind IN ('completed','exported','round-closed') ORDER BY at DESC LIMIT 2000");
+    res.json(rows);
   });
 
   // App settings (AI on/off): everyone can read, admins change
