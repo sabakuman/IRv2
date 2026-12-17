@@ -16,6 +16,7 @@ import AdminLogs from './pages/AdminLogs';
 import Settings from './pages/Settings';
 import LetterLogList from './pages/LetterLogList';
 import CountryFiles from './pages/CountryFiles';
+import Archive from './pages/Archive';
 import MOUTracker from './pages/MOUTracker';
 import MOUDetail from './pages/MOUDetail';
 import MOUWizard from './pages/MOUWizard';
@@ -53,6 +54,7 @@ const AppRoutes = () => {
       {/* Public Routes */}
       <Route path="/login" element={<Login />} />
       <Route path="/print/:id" element={<ReportPrint />} />
+      <Route path="/version/:vid" element={<ReportPrint />} />
       <Route path="/report/:id" element={<ReportPrint />} />
       <Route path="/print-classic/:id" element={<PrintView />} />
       <Route path="/mou/:id/print" element={<MOUPrintView />} />
@@ -68,6 +70,7 @@ const AppRoutes = () => {
         <Route path="reports" element={<ReportsList />} />
         <Route path="countries" element={<CountryFiles />} />
         <Route path="countries/:country" element={<CountryFiles />} />
+        <Route path="archive" element={<Archive />} />
         <Route path="letters" element={<LetterLogList />} />
         <Route path="mous" element={<MOUTracker />} />
         <Route path="mou/new" element={<MOUWizard />} />
