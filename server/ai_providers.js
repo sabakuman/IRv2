@@ -8,6 +8,7 @@
  * wizard and the chat assistant all work with whichever provider is chosen.
  */
 import { GoogleGenAI } from '@google/genai';
+import { isAdminRequest } from './auth.js';
 
 export const PROVIDER_KINDS = ['gemini', 'openai', 'anthropic', 'azure_openai', 'compass', 'openai_compatible'];
 
@@ -45,13 +46,8 @@ const publicView = (p) => ({
   updatedAt: p.updatedAt,
 });
 
-/* The app has no server sessions; admin routes check that the caller's user id belongs to an admin. */
-async function isAdmin(db, req) {
-  const id = String(req.headers['x-user-id'] || '').trim();
-  if (!id) return false;
-  const u = await get(db, 'SELECT role FROM users WHERE id = ?', [id]).catch(() => null);
-  return !!u && u.role === 'admin';
-}
+/* Admin routes need a logged-in administrator (session token in the x-session header). */
+const isAdmin = (db, req) => isAdminRequest(db, req);
 
 /* Gemini responseSchema (OBJECT/STRING/...) -> standard JSON Schema (object/string/...) */
 export function toJsonSchema(s) {

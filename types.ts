@@ -10,6 +10,10 @@ export interface UserProfile {
   avatarUrl?: string;
   password?: string;
   apiKey?: string; // Personal Gemini API Key
+  status?: 'active' | 'pending' | 'rejected' | 'disabled';
+  createdAt?: string | null;
+  requestNote?: string;
+  hasApiKey?: boolean;
 }
 
 // Letter Log Module Types

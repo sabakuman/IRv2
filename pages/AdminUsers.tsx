@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { MockService } from '../services/mockService';
 import { UserProfile, UserRole } from '../types';
 import { Button, Card, Badge, Input } from '../components/ui/LayoutComponents';
-import { Trash2, UserPlus, ShieldAlert, User, Mail, X, Key, RefreshCcw, ShieldCheck } from 'lucide-react';
+import { Trash2, UserPlus, ShieldAlert, User, Mail, X, Key, RefreshCcw, ShieldCheck, Clock, Check, Ban } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 
 export default function AdminUsers() {
@@ -18,6 +18,19 @@ export default function AdminUsers() {
     role: 'user' as UserRole,
     password: ''
   });
+
+  const [approveRole, setApproveRole] = useState<Record<string, 'user' | 'admin'>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const pending = users.filter(u => u.status === 'pending');
+  const rejected = users.filter(u => u.status === 'rejected' || u.status === 'disabled');
+  const active = users.filter(u => !u.status || u.status === 'active');
+
+  const act = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    try { await fn(); await fetchUsers(); window.dispatchEvent(new Event('irv2-users-changed')); }
+    catch (e: any) { alert(e.message || 'Action failed.'); }
+    finally { setBusy(null); }
+  };
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -51,8 +64,8 @@ export default function AdminUsers() {
       try {
         await MockService.updatePassword(id, newPass);
         alert("Password updated successfully.");
-      } catch (e) {
-        alert("Failed to update password.");
+      } catch (e: any) {
+        alert(e.message || "Failed to update password.");
       }
     }
   };
@@ -89,7 +102,7 @@ export default function AdminUsers() {
     setIsModalOpen(false);
     setNewUser({ fullName: '', email: '', role: 'user', password: '' });
     
-    await MockService.addUser(user);
+    try { await MockService.addUser(user); } catch (err: any) { alert(err.message || 'Failed to create user.'); }
     await fetchUsers();
   };
 
@@ -105,8 +118,40 @@ export default function AdminUsers() {
         </Button>
       </div>
 
+      {/* Access requests from the sign-up page */}
+      <Card className="dark:bg-secondary border-amber-200 dark:border-amber-900/50">
+        <div className="mb-3 flex items-center gap-2">
+          <Clock size={18} className="text-amber-600" />
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white">Access requests</h2>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${pending.length ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-gray-800'}`}>{pending.length}</span>
+        </div>
+        {pending.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No requests waiting. People can request an account from the login page; they can log in only after you approve them.</p>
+        ) : (
+          <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            {pending.map(u => (
+              <div key={u.id} data-request={u.email} className="flex flex-wrap items-center gap-3 py-3">
+                <img src={u.avatarUrl} alt="" className="h-10 w-10 rounded-full border border-gray-200" />
+                <div className="min-w-[200px] flex-1">
+                  <div className="font-semibold text-gray-900 dark:text-white">{u.fullName}</div>
+                  <div className="text-sm text-gray-500">{u.email}{u.createdAt ? ` · requested ${new Date(u.createdAt).toLocaleDateString()}` : ''}</div>
+                  {u.requestNote && <div className="mt-0.5 text-sm italic text-gray-600 dark:text-gray-400">“{u.requestNote}”</div>}
+                </div>
+                <select value={approveRole[u.id] || 'user'} onChange={e => setApproveRole(r => ({ ...r, [u.id]: e.target.value as 'user' | 'admin' }))}
+                  className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                  <option value="user">Standard user</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <Button size="sm" disabled={!!busy} onClick={() => act(`ap-${u.id}`, () => MockService.approveUser(u.id, approveRole[u.id] || 'user'))} className="gap-1"><Check size={14} /> Approve</Button>
+                <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { if (window.confirm(`Reject ${u.fullName}'s request?`)) act(`rj-${u.id}`, () => MockService.rejectUser(u.id)); }} className="gap-1 text-red-600"><Ban size={14} /> Reject</Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {users.map(user => (
+        {active.map(user => (
           <Card key={user.id} className="relative group overflow-hidden border-border dark:bg-secondary flex flex-col h-full">
              <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
@@ -155,6 +200,21 @@ export default function AdminUsers() {
           </Card>
         ))}
       </div>
+
+      {rejected.length > 0 && (
+        <Card className="dark:bg-secondary">
+          <h2 className="mb-2 text-base font-bold text-gray-700 dark:text-gray-200">Rejected requests ({rejected.length})</h2>
+          <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            {rejected.map(u => (
+              <div key={u.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                <span className="min-w-[200px] flex-1 text-gray-600 dark:text-gray-400"><b className="text-gray-800 dark:text-gray-200">{u.fullName}</b> · {u.email}</span>
+                <button type="button" disabled={!!busy} onClick={() => act(`ap-${u.id}`, () => MockService.approveUser(u.id, 'user'))} className="text-xs font-semibold text-primary hover:underline">Approve after all</button>
+                <button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Delete this request permanently?')) act(`del-${u.id}`, () => MockService.deleteUser(u.id)); }} className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Add User Modal */}
       {isModalOpen && (

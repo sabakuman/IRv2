@@ -8,6 +8,9 @@ import { Card, Button } from '../components/ui/LayoutComponents';
 import { FileText, Plus, Activity, Edit3, ArrowRight, Save, X, Calendar, Mail, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 
+/* Letter Log is hidden from the app (its data is kept). Set to true to show it again. */
+const SHOW_LETTERS = false;
+
 export default function Dashboard() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -70,9 +73,11 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex gap-3">
+{SHOW_LETTERS && (
           <Button variant="outline" onClick={() => navigate('/letters')}>
             <Mail size={18} /> {t('letterLog')}
           </Button>
+          )}
           <Button onClick={() => navigate('/wizard')}>
             <Plus size={20} />
             {t('launchWizard')}
@@ -80,7 +85,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className={`grid grid-cols-1 gap-6 ${SHOW_LETTERS ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
         <Card className="border-s-4 border-s-primary hover:shadow-lg transition-shadow cursor-pointer" onClick={() => navigate('/reports')}>
           <div className="flex justify-between items-center">
             <div>
@@ -93,6 +98,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
+        {SHOW_LETTERS && (
         <Card className="border-s-4 border-s-blue-400 hover:shadow-lg transition-shadow cursor-pointer" onClick={() => navigate('/letters')}>
            <div className="flex justify-between items-start">
              <div>
@@ -119,6 +125,7 @@ export default function Dashboard() {
               </span>
            </div>
         </Card>
+        )}
 
         <Card className="border-s-4 border-s-green-600">
           <div className="flex justify-between items-center">

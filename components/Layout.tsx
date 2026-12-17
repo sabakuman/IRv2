@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { MockService } from '../services/mockService';
 import { useLanguage } from '../context/LanguageContext';
 import { LogOut, Home, FileText, Settings, Globe, Menu, Users, ShieldAlert, FileClock, Mail, Calendar, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
@@ -17,6 +18,14 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
   const [loadingEvents, setLoadingEvents] = useState(true);
   
   const currentPath = location.pathname;
+  const [pendingUsers, setPendingUsers] = useState(0);
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    const load = () => MockService.pendingCount().then(setPendingUsers);
+    load();
+    window.addEventListener('irv2-users-changed', load);
+    return () => window.removeEventListener('irv2-users-changed', load);
+  }, [user?.role, location.pathname]);
 
   useEffect(() => {
     fetchEvents();
@@ -44,7 +53,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
   const upcomingEvents = globalUpdates.filter(u => u.date && isFuture(parseISO(u.date))).sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime()).slice(0, 3);
   const previousEvents = globalUpdates.filter(u => u.date && isPast(parseISO(u.date))).sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime()).slice(0, 3);
 
-  const NavItem = ({ icon: Icon, label, path }: { icon: any, label: string, path: string }) => {
+  const NavItem = ({ icon: Icon, label, path, badge }: { icon: any, label: string, path: string, badge?: number }) => {
     const active = currentPath === path || (path !== '/' && currentPath.startsWith(path));
     return (
       <button
@@ -55,6 +64,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       >
         <Icon size={20} />
         <span className="font-medium">{label}</span>
+        {!!badge && <span className="ms-auto rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-primary-dark" title="Access requests waiting">{badge}</span>}
       </button>
     );
   };
@@ -74,7 +84,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           <NavItem icon={Home} label={t('dashboard')} path="/dashboard" />
           <NavItem icon={FileText} label={t('reports')} path="/reports" />
           <NavItem icon={Globe} label={t('mouTracker')} path="/mous" />
-          <NavItem icon={Mail} label={t('letterLog')} path="/letters" />
+          {/* Letter Log hidden from the menu (data kept; still reachable at #/letters) */}
           <NavItem icon={Settings} label={t('settings')} path="/account" />
 
           {/* Admin Navigation */}
@@ -84,7 +94,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 <ShieldAlert size={12} /> {language === 'ar' ? 'الإدارة' : 'Administration'}
               </div>
               <div className="space-y-1 bg-primary-dark/30 rounded-xl p-2">
-                <NavItem icon={Users} label={language === 'ar' ? 'إدارة المستخدمين' : 'User Management'} path="/admin/users" />
+                <NavItem icon={Users} label={language === 'ar' ? 'إدارة المستخدمين' : 'User Management'} path="/admin/users" badge={pendingUsers} />
                 <NavItem icon={FileClock} label={language === 'ar' ? 'سجل النظام' : 'System Logs'} path="/admin/logs" />
               </div>
             </div>
