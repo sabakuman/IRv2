@@ -1,4 +1,5 @@
 
+import Initials from '../components/ui/Initials';
 import React, { useEffect, useState } from 'react';
 import { MockService } from '../services/mockService';
 import { UserProfile, UserRole } from '../types';
@@ -110,7 +111,7 @@ export default function AdminUsers() {
     <div className="space-y-6 animate-in fade-in relative">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-serif font-bold text-primary-dark dark:text-primary-foreground">User Management</h1>
+          <h1 className="text-2xl font-bold text-primary-dark dark:text-primary-foreground">User Management</h1>
           <p className="text-muted-foreground">Manage system access and user roles.</p>
         </div>
         <Button onClick={() => setIsModalOpen(true)}>
@@ -131,7 +132,7 @@ export default function AdminUsers() {
           <div className="divide-y divide-gray-100 dark:divide-gray-800">
             {pending.map(u => (
               <div key={u.id} data-request={u.email} className="flex flex-wrap items-center gap-3 py-3">
-                <img src={u.avatarUrl} alt="" className="h-10 w-10 rounded-full border border-gray-200" />
+                <Initials name={u.fullName} size={40} />
                 <div className="min-w-[200px] flex-1">
                   <div className="font-semibold text-gray-900 dark:text-white">{u.fullName}</div>
                   <div className="text-sm text-gray-500">{u.email}{u.createdAt ? ` · requested ${new Date(u.createdAt).toLocaleDateString()}` : ''}</div>
@@ -155,7 +156,7 @@ export default function AdminUsers() {
           <Card key={user.id} className="relative group overflow-hidden border-border dark:bg-secondary flex flex-col h-full">
              <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
-                   <img src={user.avatarUrl} alt={user.fullName} className="w-12 h-12 rounded-full border border-gray-200" />
+                   <Initials name={user.fullName} size={48} />
                    <div>
                       <h3 className="font-bold text-gray-900 dark:text-white">{user.fullName}</h3>
                       <Badge color={user.role === 'admin' ? 'blue' : 'green'}>{user.role}</Badge>
@@ -221,7 +222,7 @@ export default function AdminUsers() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-2xl p-6 w-full max-w-md m-4 border border-gray-200 dark:border-gray-800">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold font-serif text-primary-dark dark:text-white">Add New User</h2>
+              <h2 className="text-xl font-bold text-primary-dark dark:text-white">Add New User</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-red-500">
                 <X size={20} />
               </button>

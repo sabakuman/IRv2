@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Sparkles, Loader2, Eye, EyeOff, FileDown, CheckCircle2, Check, Plus, Trash2, ChevronUp, ChevronDown,
-  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff, History as HistoryIcon,
+  AlertTriangle, Bold, List, ListTree, Table2, ChevronLeft, ChevronRight, UploadCloud, X, Globe, BarChart3, Users, MessageSquare, ListChecks, History, FileText, UserRound, Settings2, LayoutDashboard, FilePlus2, RotateCcw, LayoutList, Lock, GitBranchPlus, ShieldOff, History as HistoryIcon, MoreHorizontal,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { useLanguage } from '../context/LanguageContext';
@@ -33,7 +33,7 @@ type SecId = 'setup' | SectionKey | PageKey;
 const UI = {
   en: {
     back: 'Reports', untitled: 'Untitled report', draft: 'Draft', completed: 'Completed', pageN: (n: string) => `Page ${n}`, save: 'Save draft', saving: 'Saving…', saved: 'Saved', unsaved: 'Unsaved changes',
-    complete: 'Mark complete', pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
+    complete: 'Mark complete', more: 'More actions', sectionsLbl: 'Sections', ready: (a: number, b: number) => `${a} of ${b} ready`, pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
     src: { auto: 'Built from report', ai: 'AI-fetched', user: 'Your input' } as Record<Source, string>,
     srcHint: {
       auto: 'Figures are calculated from the other sections. Write the summary yourself or draft it with AI.',
@@ -99,7 +99,7 @@ const UI = {
   },
   ar: {
     back: 'التقارير', untitled: 'تقرير بدون عنوان', draft: 'مسودة', completed: 'معتمد', pageN: (n: string) => `الصفحة ${n}`, save: 'حفظ كمسودة', saving: 'جارٍ الحفظ…', saved: 'تم الحفظ', unsaved: 'تغييرات غير محفوظة',
-    complete: 'اعتماد التقرير', pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
+    complete: 'اعتماد التقرير', more: 'إجراءات أخرى', sectionsLbl: 'الأقسام', ready: (a: number, b: number) => `${a} من ${b} جاهزة`, pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
     src: { auto: 'من بيانات التقرير', ai: 'بالذكاء الاصطناعي', user: 'إدخال المستخدم' } as Record<Source, string>,
     srcHint: {
       auto: 'تُحسب الأرقام من الأقسام الأخرى. اكتب الملخص بنفسك أو استعن بالذكاء الاصطناعي لصياغة مسودة.',
@@ -575,6 +575,13 @@ const ProtectionKpiEditor: React.FC = () => {
 /* =====================================================================
    Page
    ===================================================================== */
+function StateDot({ st }: { st: 'done' | 'part' | 'empty' | 'hidden' }) {
+  if (st === 'done') return <span className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white" aria-hidden="true"><Check size={11} strokeWidth={3} /></span>;
+  if (st === 'part') return <span className="mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full border-2 border-[#a3803f]" style={{ background: 'linear-gradient(90deg,#a3803f 50%,transparent 50%)' }} aria-hidden="true" />;
+  if (st === 'hidden') return <span className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center text-slate-400" aria-hidden="true"><EyeOff size={14} /></span>;
+  return <span className="mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full border-2 border-slate-300" aria-hidden="true" />;
+}
+
 export default function ReportBuilder() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -590,6 +597,7 @@ export default function ReportBuilder() {
   const [loading, setLoading] = useState(!!id);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [section, setSection] = useState<SecId>('setup');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -893,6 +901,16 @@ export default function ReportBuilder() {
   })];
   const current = SECTIONS.find(s => s.id === section)!;
   const currentIdx = SECTIONS.findIndex(s => s.id === section);
+  /* Section marker: ready / partly filled / empty / hidden — read from the same counts shown under each title */
+  const secState = (x: SecDef): 'done' | 'part' | 'empty' | 'hidden' => {
+    if (hiddenSet.has(x.id)) return 'hidden';
+    const d = (x.done || '').trim();
+    if (d === '✓') return 'done';
+    if (d === '' || d === '—' || d === '0') return 'empty';
+    const m = d.match(/^(\d+)\/(\d+)$/);
+    if (m) return +m[1] === 0 ? 'empty' : +m[1] >= +m[2] ? 'done' : 'part';
+    return /^\d+$/.test(d) && +d > 0 ? 'done' : 'empty';
+  };
 
   const readImage = (file: File, cb: (url: string) => void) => { const r = new FileReader(); r.onloadend = () => cb(r.result as string); r.readAsDataURL(file); };
 
@@ -1426,7 +1444,7 @@ export default function ReportBuilder() {
 
   return (
     <BuilderCtx.Provider value={{ data, update, verify, aiSet, dir: contentDir, ui, hidden: hiddenSet, toggle: toggleSection }}>
-    <div className="-m-6 flex h-[calc(100vh-4rem)] flex-col bg-slate-50 md:-m-8 dark:bg-slate-950">
+    <div className="flex h-screen flex-col bg-slate-50 dark:bg-slate-950">
       <datalist id="engagement-types">{ui.typeSuggestions.map(t => <option key={t} value={t} />)}</datalist>
 
       {/* Top bar */}
@@ -1438,7 +1456,7 @@ export default function ReportBuilder() {
           <div className="truncate text-[15px] font-bold text-[#0d2c4f] dark:text-white">{title || data.country || ui.untitled}</div>
           <div className="text-xs text-slate-500">
             {(data as any).frozen ? <span className="font-semibold text-sky-700 dark:text-sky-300">🔒 {ui.closedRound}</span> : status === 'completed' ? <span className="font-semibold text-emerald-600">● {ui.completed}</span> : <span>● {ui.draft}</span>}
-            {' · '}{saving === 'saving' ? ui.saving : saving === 'saved' ? ui.saved : dirty ? ui.unsaved : ''}
+            {' · '}{saving === 'saving' ? ui.saving : saving === 'saved' ? ui.saved : dirty ? <span className="font-semibold text-amber-700">{ui.unsaved}</span> : ''}
           </div>
         </div>
         {(roundNo > 1 || frozen) && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{ui.roundN(roundNo)}</span>}
@@ -1448,9 +1466,23 @@ export default function ReportBuilder() {
           {showPreview ? <EyeOff size={15} /> : <Eye size={15} />}{showPreview ? ui.hidePreview : ui.preview}
         </button>
         {!frozen && <button onClick={() => save().catch(() => {})} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><Save size={15} />{ui.save}</button>}
-        {!frozen && <button data-next-round onClick={openNextRound} disabled={!data.country.trim()} title={ui.nextRoundHint} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40 dark:border-sky-700 dark:bg-sky-900/30 dark:text-sky-200"><GitBranchPlus size={15} />{ui.nextRound}</button>}
         <button data-history onClick={openHistory} title={ui.historyHint} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><HistoryIcon size={15} />{ui.history}</button>
         <button onClick={openPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><FileDown size={15} />{ui.pdf}</button>
+        {!frozen && (
+          <div className="relative">
+            <button data-more onClick={() => setMoreOpen(o => !o)} aria-label={ui.more} title={ui.more} aria-expanded={moreOpen} className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><MoreHorizontal size={16} /></button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} />
+                <div className="absolute end-0 top-10 z-40 w-64 rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  <button data-next-round onClick={() => { setMoreOpen(false); openNextRound(); }} disabled={!data.country.trim()} className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-start hover:bg-slate-50 disabled:opacity-40 dark:hover:bg-slate-800">
+                    <GitBranchPlus size={16} className="mt-0.5 shrink-0 text-[#24527f]" /><span><span className="block font-semibold text-slate-800 dark:text-slate-100">{ui.nextRound}</span><span className="block text-xs text-slate-500">{ui.nextRoundHint}</span></span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {!frozen && <button onClick={() => complete()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d2c4f] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#24527f]"><CheckCircle2 size={15} />{ui.complete}</button>}
       </header>
 
@@ -1547,19 +1579,27 @@ export default function ReportBuilder() {
       <div className="flex min-h-0 flex-1">
         {/* Section nav */}
         <nav data-builder-nav className="hidden w-64 shrink-0 overflow-y-auto border-e border-slate-200 bg-white p-3 md:block dark:border-slate-800 dark:bg-slate-900">
-          {SECTIONS.map((s, i) => (
-            <button key={s.id} onClick={() => setSection(s.id)}
-              className={`mb-1 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-start transition ${section === s.id ? 'bg-[#0d2c4f] text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-              {hiddenSet.has(s.id) ? <EyeOff size={16} className="mt-0.5 shrink-0 opacity-60" /> : <s.icon size={16} className="mt-0.5 shrink-0 opacity-80" />}
-              <span className={`min-w-0 flex-1 ${hiddenSet.has(s.id) && section !== s.id ? 'opacity-50' : ''}`}>
-                <span className={`block truncate text-[13px] font-semibold ${hiddenSet.has(s.id) ? 'line-through decoration-1' : ''}`}>{s.page ? `${s.page}. ` : ''}{s.title}</span>
-                <span className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${section === s.id ? 'text-white/70' : 'text-slate-400'}`}>
-                  {hiddenSet.has(s.id) ? <b className="font-bold">{ui.hiddenTag}</b> : <>{ui.src[s.source]}{s.done && <> · {s.done}</>}</>}
+          <div className="flex items-center gap-2 px-2.5 pb-3 pt-1">
+            <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-slate-500">{ui.sectionsLbl}</span>
+            <span data-ready className="ms-auto text-xs font-semibold text-emerald-700">{ui.ready(SECTIONS.filter(x => secState(x) === 'done').length, SECTIONS.filter(x => !hiddenSet.has(x.id)).length)}</span>
+          </div>
+          {SECTIONS.map((s, i) => {
+            const st = secState(s);
+            const active = section === s.id;
+            return (
+            <button key={s.id} onClick={() => setSection(s.id)} data-sec-state={st}
+              className={`relative mb-0.5 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-start transition ${active ? 'bg-[#eef2f7] text-[#0d2c4f] dark:bg-slate-800 dark:text-white' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+              {active && <span className="absolute inset-y-1.5 start-0 w-[3px] rounded-full bg-[#0d2c4f]" aria-hidden="true" />}
+              <StateDot st={st} />
+              <span className={`min-w-0 flex-1 ${st === 'hidden' && !active ? 'opacity-75' : ''}`}>
+                <span className={`block truncate text-[13px] font-semibold ${st === 'hidden' ? 'line-through decoration-1' : ''}`}>{s.page ? `${s.page}. ` : ''}{s.title}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                  {st === 'hidden' ? <b className="font-semibold">{ui.hiddenTag}</b> : <>{ui.src[s.source]}{s.done && <> · {s.done}</>}</>}
                 </span>
               </span>
-              {!!s.ai && <span className="mt-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-amber-950">{s.ai}</span>}
+              {!!s.ai && <span className="mt-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-amber-950" title={ui.aiPending(s.ai)}>{s.ai}</span>}
             </button>
-          ))}
+          ); })}
         </nav>
 
         {/* Form */}

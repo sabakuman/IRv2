@@ -83,7 +83,7 @@ export default function CountryFiles() {
         <button onClick={() => navigate('/countries')} className="inline-flex items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft size={15} className="rtl:rotate-180" />{t.back}</button>
         <div className="flex items-center gap-3">
           {g.flag ? <img src={g.flag} alt="" className="h-9 w-14 rounded border border-gray-200 object-cover" /> : <Globe className="text-gray-300" />}
-          <div><h1 className="text-2xl font-serif font-bold text-primary-dark dark:text-white">{g.name}</h1><p className="text-sm text-muted-foreground">{t.rounds(g.list.length)}</p></div>
+          <div><h1 className="text-2xl font-bold text-primary-dark dark:text-white">{g.name}</h1><p className="text-sm text-muted-foreground">{t.rounds(g.list.length)}</p></div>
         </div>
 
         <section>
@@ -160,7 +160,7 @@ export default function CountryFiles() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-serif font-bold text-primary-dark dark:text-white"><FolderOpen size={24} />{t.title}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-primary-dark dark:text-white"><FolderOpen size={24} />{t.title}</h1>
           <p className="mt-1 max-w-2xl text-muted-foreground">{t.lede}</p>
         </div>
         <div className="relative w-full max-w-xs"><Search size={15} className="absolute start-3 top-3 text-gray-400" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t.search} className="w-full rounded-lg border border-gray-300 bg-white py-2 pe-3 ps-9 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" /></div>

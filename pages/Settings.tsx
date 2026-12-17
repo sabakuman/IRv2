@@ -1,4 +1,5 @@
 
+import Initials from '../components/ui/Initials';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -88,7 +89,7 @@ export default function Settings() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-4xl mx-auto pb-20">
       <div>
-        <h1 className="text-3xl font-serif font-bold text-primary-dark dark:text-primary-foreground">
+        <h1 className="text-3xl font-bold text-primary-dark dark:text-primary-foreground">
           {t('settings')}
         </h1>
         <p className="text-muted-foreground mt-1">
@@ -104,11 +105,7 @@ export default function Settings() {
               <User size={20} className="text-primary dark:text-accent" /> Profile Information
             </h2>
             <div className="flex items-start gap-6">
-               <img 
-                src={user?.avatarUrl} 
-                className="w-20 h-20 rounded-full border-4 border-gray-100 dark:border-gray-700 shadow-md" 
-                alt="Profile" 
-               />
+               <Initials name={user?.fullName} size={80} />
                <div className="space-y-1">
                  <h3 className="text-lg font-bold dark:text-white">{user?.fullName}</h3>
                  <p className="text-muted-foreground">{user?.email}</p>

@@ -23,7 +23,7 @@ export default function Archive() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-serif font-bold text-primary-dark dark:text-white"><ArchiveIcon size={24} />{ar ? 'الأرشيف' : 'Archive'}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-primary-dark dark:text-white"><ArchiveIcon size={24} />{ar ? 'الأرشيف' : 'Archive'}</h1>
           <p className="mt-1 max-w-2xl text-muted-foreground">{ar ? 'نسخة من كل تقرير عند اكتماله، وعند فتح أو طباعة ملف PDF الخاص به، وعند إغلاق الجولة. هذه النسخ لا تُحذف.' : 'A copy of every report when it was completed, when its PDF was opened or printed, and when its round was closed. These copies are never removed.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">

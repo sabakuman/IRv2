@@ -38,27 +38,28 @@ html[dir="rtl"] .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, m
 
 @layer base {
   :root {
-    --background: 0 0% 99%;
-    --foreground: 217 32% 17%;
+    /* Matched to the report template: navy #0d2c4f, gold #a3803f */
+    --background: 210 20% 97%;
+    --foreground: 215 35% 13%;
     
-    --primary: 217 84% 31%;
-    --primary-light: 217 84% 40%;
-    --primary-dark: 217 84% 22%;
+    --primary: 212 72% 18%;
+    --primary-light: 210 56% 32%;
+    --primary-dark: 212 72% 13%;
     --primary-foreground: 210 40% 98%;
 
-    --secondary: 217 19% 95%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 210 20% 95%;
+    --secondary-foreground: 215 35% 13%;
     
-    --accent: 37 92% 50%;
-    --accent-light: 37 92% 65%;
+    --accent: 39 44% 44%;
+    --accent-light: 39 63% 71%;
     --accent-foreground: 210 40% 98%;
 
-    --muted: 217 19% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 210 20% 96%;
+    --muted-foreground: 214 12% 38%;
     
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 217 91% 26%;
+    --border: 213 18% 89%;
+    --input: 213 16% 82%;
+    --ring: 212 72% 18%;
   }
   
   .dark {

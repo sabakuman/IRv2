@@ -99,7 +99,7 @@ const MOUTracker: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-serif font-black text-gray-900 dark:text-white flex items-center gap-3">
+          <h1 className="text-3xl font-black text-gray-900 dark:text-white flex items-center gap-3">
             <Layers className="text-primary" size={32} />
             {t('mouTracker')}
           </h1>
@@ -204,7 +204,7 @@ const MOUTracker: React.FC = () => {
           {filteredMous.length === 0 && (
             <div className="col-span-full py-32 text-center text-gray-400">
                <FileWarning size={64} className="mx-auto mb-4 opacity-10" />
-               <p className="font-serif text-xl italic">No MOUs match your criteria</p>
+               <p className="text-xl italic">No MOUs match your criteria</p>
             </div>
           )}
         </div>
