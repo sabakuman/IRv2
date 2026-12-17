@@ -33,3 +33,10 @@ export const AppSettings = {
   setAI: async (aiEnabled: boolean): Promise<{ aiEnabled: boolean }> => json(await fetch('/api/app-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aiEnabled }) })),
   log: async (): Promise<any[]> => json(await fetch('/api/ai/log')),
 };
+
+/* One-way web lookups (public data read by the server; only the country name goes out) */
+export const WebLookups = {
+  get: async (): Promise<{ webEnabled: boolean }> => { try { const r = await fetch('/api/web/settings'); return r.ok ? r.json() : { webEnabled: true }; } catch { return { webEnabled: true }; } },
+  set: async (webEnabled: boolean): Promise<{ webEnabled: boolean }> => json(await fetch('/api/web/settings', send('PUT', { webEnabled }))),
+  log: async (): Promise<any[]> => json(await fetch('/api/web/log')),
+};

@@ -59,29 +59,34 @@ const schemaFor = (t: FieldType): any => {
   }
 };
 
-async function callAI(prompt: string, responseSchema: any, apiKey: string, purpose = 'fetch'): Promise<any> {
+export interface WebSource { title: string; url: string; publisher: string }
+let lastSources: WebSource[] = [];
+
+/* web: ask the server to read public data about the country first (one-way: only the country name goes out) */
+async function callAI(prompt: string, responseSchema: any, apiKey: string, purpose = 'fetch', web?: { country: string; topic: 'profile' | 'labour' | 'all' }): Promise<any> {
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, ...aiContext(purpose), config: { responseMimeType: 'application/json', responseSchema } }),
+    body: JSON.stringify({ prompt, ...aiContext(purpose), ...(web ? { web } : {}), config: { responseMimeType: 'application/json', responseSchema } }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || 'The AI service returned an error.');
   if (!json.text) throw new Error('The AI service returned no content.');
+  lastSources = Array.isArray(json.sources) ? json.sources : [];
   let text = String(json.text).trim();
   if (text.startsWith('```')) text = text.replace(/^```(json)?\n?/, '').replace(/\n?```$/, '');
   return JSON.parse(text);
 }
 
 /** Fetch a set of fields for a country. Returns { path: value } for non-empty values only. */
-export async function fetchFields(country: string, fields: AIField[], lang: Lang, apiKey: string, topic: string): Promise<Record<string, any>> {
+export async function fetchFields(country: string, fields: AIField[], lang: Lang, apiKey: string, topic: string, onSources?: (s: WebSource[]) => void): Promise<Record<string, any>> {
   const language = lang === 'ar' ? 'Arabic' : 'English';
   const properties: Record<string, any> = {};
   fields.forEach(f => { properties[keyOf(f.path)] = schemaFor(f.type); });
   const list = fields.map(f => `- ${keyOf(f.path)}: ${f.hint}`).join('\n');
   const prompt = `You are a research analyst preparing a bilateral labour-relations brief for the UAE Ministry of Human Resources & Emiratisation (MOHRE).
 Topic: ${topic} of ${country}.
-Return the latest available OFFICIAL figures (World Bank, ILO, IMF, UNDP, UNESCO, UN Comtrade, national statistics office, US TIP Report). Prefer the most recent year. Never invent a figure: if a value cannot be found, return an empty string (or omit the item).
+Return the latest available OFFICIAL figures (World Bank, ILO, IMF, UNDP, UNESCO, UN Comtrade, national statistics office, US TIP Report). When PUBLIC WEB DATA is provided, use those figures first. Prefer the most recent year. Never invent a figure: if a value cannot be found, return an empty string (or omit the item).
 
 Rules:
 - All text in ${language}, formal government register, concise (a value, not a sentence). Do not add the year or source inside the value.
@@ -89,7 +94,9 @@ Rules:
 
 Fields:
 ${list}`;
-  const out = await callAI(prompt, { type: 'OBJECT', properties }, apiKey, `fetch: ${topic}`.slice(0, 40));
+  const webTopic = fields.some(f => f.path.startsWith('workforceStats') || f.path === 'minimumWage') ? 'labour' : 'profile';
+  const out = await callAI(prompt, { type: 'OBJECT', properties }, apiKey, `fetch: ${topic}`.slice(0, 40), { country, topic: webTopic });
+  onSources?.(lastSources);
   const result: Record<string, any> = {};
   fields.forEach(f => {
     const v = out?.[keyOf(f.path)];

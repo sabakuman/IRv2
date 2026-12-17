@@ -13,6 +13,8 @@ import { initAuth, createAuthRoutes } from './server/auth.js';
 import { initRecords, createRecordsRoutes, aiGate, logAI } from './server/records.js';
 import { initCountryFiles, createCountryFileRoutes } from './server/countryfile.js';
 import { initMouSync, createMouSyncRoutes } from './server/mousync.js';
+import { initWebResearch, createWebRoutes, research, webEnabled } from './server/webresearch.js';
+import { sessionUser } from './server/auth.js';
 
 // SQLite requires CommonJS import style in some environments
 const require = createRequire(import.meta.url);
@@ -44,6 +46,7 @@ const db = new sqlite3.Database(DB_FILE, (err) => {
     initRecords(db);
     initCountryFiles(db);
     initMouSync(db);
+    initWebResearch(db);
   }
 });
 
@@ -177,10 +180,20 @@ app.post('/api/ai/generate', async (req, res) => {
     return res.status(503).json({ error: 'Core42 Compass is not connected. An administrator can connect it in Settings > AI (Compass).', code: 'no_compass' });
   }
   try {
-    const out = await callCompass(compass, { prompt, system, messages, schema: config?.responseSchema, temperature: config?.temperature });
-    await logAI(db, req, { provider: `Core42 Compass (${compass.model || 'default'})`, outcome: out.text ? 'ok' : 'empty' });
+    // Optional one-way web lookup: the server reads public data about the country (only the country
+    // name goes out) and gives it to Compass with the request. Nothing from the report is sent to the web.
+    let sys = system, sources = [];
+    const web = req.body?.web;
+    if (web?.country && await webEnabled(db)) {
+      const who = (await sessionUser(db, req))?.fullName || '';
+      const r = await research(db, web.country, web.topic || 'profile', who);
+      sources = r.sources;
+      if (r.context) sys = [system, r.context].filter(Boolean).join('\n\n');
+    }
+    const out = await callCompass(compass, { prompt, system: sys, messages, schema: config?.responseSchema, temperature: config?.temperature });
+    await logAI(db, req, { provider: `Core42 Compass (${compass.model || 'default'})${sources.length ? ' + web' : ''}`, outcome: out.text ? 'ok' : 'empty' });
     if (!out.text) return res.status(502).json({ error: 'Core42 Compass returned no content.' });
-    return res.json({ text: out.text, provider: 'Core42 Compass' });
+    return res.json({ text: out.text, provider: 'Core42 Compass', sources });
   } catch (error) {
     console.error('[AI] Compass error:', error.message);
     await logAI(db, req, { provider: 'Core42 Compass', outcome: 'error' });
@@ -320,6 +333,7 @@ app.get('/api/reports/:id', (req, res) => {
 createRecordsRoutes(app, db);
 createCountryFileRoutes(app, db);
 createMouSyncRoutes(app, db);
+createWebRoutes(app, db);
 
 // --- LETTER LOG API ---
 app.get('/api/letters', (req, res) => {
