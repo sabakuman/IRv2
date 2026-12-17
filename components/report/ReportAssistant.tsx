@@ -52,12 +52,17 @@ interface Props {
   apiKey: string;
   trackerMous?: MOU[];
   userName?: string;
+  blocked?: string;      // reason AI cannot be used for this report (shown instead of hiding the chat)
+  initialOpen?: boolean; // open straight away (e.g. "Open with assistant" from the Reports list)
 }
 
 /* Floating chat panel for the report builder. It sits on top of the page and does not change the layout. */
-export default function ReportAssistant({ data, setData, onChanged, uiLang, contentLang, apiKey, trackerMous = [], userName = '' }: Props) {
+export default function ReportAssistant({ data, setData, onChanged, uiLang, contentLang, apiKey, trackerMous = [], userName = '', blocked = '', initialOpen = false }: Props) {
   const t = T[uiLang];
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
+  const [notConnected, setNotConnected] = useState(false);
+  /* the builder's top-bar "Assistant" button opens the panel */
+  useEffect(() => { const o = () => setOpen(true); window.addEventListener('irv2-open-assistant', o); return () => window.removeEventListener('irv2-open-assistant', o); }, []);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,7 +75,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
 
   useEffect(() => {
     if (!open) return;
-    Compass.get().then(c => setProvider(c.connected ? `Core42 Compass (${c.model})` : '')).catch(() => setProvider(''));
+    Compass.get().then(c => { setProvider(c.connected ? `Core42 Compass (${c.model})` : ''); setNotConnected(!c.connected); }).catch(() => setProvider(''));
     setTimeout(() => boxRef.current?.focus(), 50);
   }, [open]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
@@ -147,7 +152,12 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-            {msgs.length === 0 && (
+            {(blocked || notConnected) && (
+              <div data-assistant-blocked className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                {blocked || (uiLang === 'ar' ? 'Core42 Compass غير متصل. يمكن للمسؤول ربطه من الإعدادات ← الذكاء الاصطناعي (Compass).' : 'Core42 Compass is not connected. An administrator can connect it in Settings > AI (Compass).')}
+              </div>
+            )}
+            {msgs.length === 0 && !blocked && (
               <div className="space-y-3">
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{t.intro}</p>
                 <div className="space-y-2">
@@ -198,11 +208,11 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
 
           <div className="border-t border-slate-200 p-3 dark:border-slate-700">
             <div className="flex items-end gap-2 rounded-xl border border-slate-300 bg-white p-1.5 focus-within:border-[#24527f] focus-within:ring-2 focus-within:ring-[#24527f]/15 dark:border-slate-600 dark:bg-slate-900">
-              <textarea ref={boxRef} rows={2} value={input} placeholder={t.ph} dir="auto"
+              <textarea ref={boxRef} rows={2} value={input} placeholder={t.ph} dir="auto" disabled={!!blocked}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
                 className="max-h-48 min-h-[44px] flex-1 resize-y bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none dark:text-white" />
-              <button type="button" aria-label={t.send} onClick={() => send()} disabled={busy || !input.trim()}
+              <button type="button" aria-label={t.send} onClick={() => send()} disabled={busy || !input.trim() || !!blocked}
                 className="rounded-lg bg-[#0d2c4f] p-2.5 text-white hover:bg-[#24527f] disabled:opacity-40"><Send size={16} className="rtl:-scale-x-100" /></button>
             </div>
           </div>

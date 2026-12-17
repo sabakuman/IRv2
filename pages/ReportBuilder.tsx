@@ -35,7 +35,7 @@ type SecId = 'setup' | SectionKey | PageKey;
 const UI = {
   en: {
     back: 'Reports', untitled: 'Untitled report', draft: 'Draft', completed: 'Completed', pageN: (n: string) => `Page ${n}`, save: 'Save draft', saving: 'Saving…', saved: 'Saved', unsaved: 'Unsaved changes',
-    complete: 'Mark complete', more: 'More actions', webSources: 'Public sources read', sectionsLbl: 'Sections', ready: (a: number, b: number) => `${a} of ${b} ready`, pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
+    complete: 'Mark complete', more: 'More actions', assistant: 'Assistant', webSources: 'Public sources read', sectionsLbl: 'Sections', ready: (a: number, b: number) => `${a} of ${b} ready`, pdf: 'Open PDF', preview: 'Preview', hidePreview: 'Hide preview',
     src: { auto: 'Built from report', ai: 'AI-fetched', user: 'Your input' } as Record<Source, string>,
     srcHint: {
       auto: 'Figures are calculated from the other sections. Write the summary yourself or draft it with AI.',
@@ -101,7 +101,7 @@ const UI = {
   },
   ar: {
     back: 'التقارير', untitled: 'تقرير بدون عنوان', draft: 'مسودة', completed: 'معتمد', pageN: (n: string) => `الصفحة ${n}`, save: 'حفظ كمسودة', saving: 'جارٍ الحفظ…', saved: 'تم الحفظ', unsaved: 'تغييرات غير محفوظة',
-    complete: 'اعتماد التقرير', more: 'إجراءات أخرى', webSources: 'المصادر العامة المستخدمة', sectionsLbl: 'الأقسام', ready: (a: number, b: number) => `${a} من ${b} جاهزة`, pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
+    complete: 'اعتماد التقرير', more: 'إجراءات أخرى', assistant: 'المساعد', webSources: 'المصادر العامة المستخدمة', sectionsLbl: 'الأقسام', ready: (a: number, b: number) => `${a} من ${b} جاهزة`, pdf: 'فتح PDF', preview: 'معاينة', hidePreview: 'إخفاء المعاينة',
     src: { auto: 'من بيانات التقرير', ai: 'بالذكاء الاصطناعي', user: 'إدخال المستخدم' } as Record<Source, string>,
     srcHint: {
       auto: 'تُحسب الأرقام من الأقسام الأخرى. اكتب الملخص بنفسك أو استعن بالذكاء الاصطناعي لصياغة مسودة.',
@@ -1481,6 +1481,7 @@ export default function ReportBuilder() {
           {showPreview ? <EyeOff size={15} /> : <Eye size={15} />}{showPreview ? ui.hidePreview : ui.preview}
         </button>
         {!frozen && <button onClick={() => save().catch(() => {})} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><Save size={15} />{ui.save}</button>}
+        <button data-assistant-top onClick={() => window.dispatchEvent(new Event('irv2-open-assistant'))} className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9c49a] bg-[#fbf6ec] px-3 py-1.5 text-sm font-semibold text-[#5c4a22] hover:bg-[#f6ecd6]"><Sparkles size={15} className="text-[#a3803f]" />{ui.assistant}</button>
         <button data-history onClick={openHistory} title={ui.historyHint} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><HistoryIcon size={15} />{ui.history}</button>
         <button onClick={openPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200"><FileDown size={15} />{ui.pdf}</button>
         {!frozen && (
@@ -1680,7 +1681,7 @@ export default function ReportBuilder() {
           </aside>
         )}
       </div>
-      {!aiBlocked && <ReportAssistant trackerMous={countryMous} userName={user?.fullName || ''} data={data} setData={setData} onChanged={() => setDirty(true)} uiLang={uiLang} contentLang={lang} apiKey={user?.apiKey || ''} />}
+      {!loading && <ReportAssistant blocked={aiBlocked ? ui.aiBlocked[aiBlocked] : ''} initialOpen={params.get('assistant') === '1'} trackerMous={countryMous} userName={user?.fullName || ''} data={data} setData={setData} onChanged={() => setDirty(true)} uiLang={uiLang} contentLang={lang} apiKey={user?.apiKey || ''} />}
     </div>
     </BuilderCtx.Provider>
   );

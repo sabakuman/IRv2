@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { MockService } from '../services/mockService';
 import { Report, UserProfile } from '../types';
-import { Search, Plus, MoreHorizontal, FileText, Lock, Loader2, Eye, Printer, Wand2, Trash2, RotateCcw } from 'lucide-react';
+import { Search, Plus, MoreHorizontal, FileText, Lock, Loader2, Eye, Printer, Wand2, Trash2, RotateCcw, Sparkles } from 'lucide-react';
 import CountryMark from '../components/ui/CountryMark';
 
 type Tab = 'all' | 'drafts' | 'completed' | 'closed' | 'bin';
@@ -16,7 +16,7 @@ const T = {
     filter: 'Filter by country or title', country: 'Country', report: 'Report', owner: 'Owner', updated: 'Updated', status: 'Status', actions: 'Actions',
     you: 'You', draft: 'Draft', completedS: 'Completed', closedS: (n: number) => `Round ${n} · closed`, round: (n: number) => `Round ${n}`,
     english: 'English', arabic: 'Arabic', confidential: 'Confidential', open: 'Open', more: 'More actions',
-    preview: 'Preview', print: 'Print / Save PDF', classic: 'Open in classic wizard', toBin: 'Move to bin',
+    preview: 'Preview', withAssistant: 'Open with assistant', print: 'Print / Save PDF', classic: 'Open in classic wizard', toBin: 'Move to bin',
     toBinQ: 'Move this report to the bin? An administrator can restore it later.',
     loading: 'Loading reports…', none: 'No reports here.', unknown: 'Unknown user',
     binLede: 'Deleted reports stay here until you restore them or delete them for good.', binEmpty: 'The bin is empty.',
@@ -28,7 +28,7 @@ const T = {
     filter: 'تصفية حسب الدولة أو العنوان', country: 'الدولة', report: 'التقرير', owner: 'المُعِد', updated: 'آخر تحديث', status: 'الحالة', actions: 'إجراءات',
     you: 'أنت', draft: 'مسودة', completedS: 'معتمد', closedS: (n: number) => `الجولة ${n} · مغلقة`, round: (n: number) => `الجولة ${n}`,
     english: 'إنجليزي', arabic: 'عربي', confidential: 'سري', open: 'فتح', more: 'إجراءات أخرى',
-    preview: 'معاينة', print: 'طباعة / حفظ PDF', classic: 'فتح في المعالج القديم', toBin: 'نقل إلى السلة',
+    preview: 'معاينة', withAssistant: 'فتح مع المساعد', print: 'طباعة / حفظ PDF', classic: 'فتح في المعالج القديم', toBin: 'نقل إلى السلة',
     toBinQ: 'نقل هذا التقرير إلى سلة المحذوفات؟ يمكن للمسؤول استعادته لاحقاً.',
     loading: 'جارٍ تحميل التقارير…', none: 'لا توجد تقارير هنا.', unknown: 'مستخدم غير معروف',
     binLede: 'التقارير المحذوفة تبقى هنا حتى تستعيدها أو تحذفها نهائياً.', binEmpty: 'السلة فارغة.',
@@ -190,6 +190,7 @@ export default function ReportsList() {
                             <>
                               <div className="fixed inset-0 z-30" onClick={() => setMenuFor(null)} />
                               <div data-row-menu className="absolute end-5 top-14 z-40 w-56 rounded-xl border border-border bg-white p-1.5 text-start text-[13px] shadow-xl">
+                                {!(r.data as any)?.frozen && <button data-open-assistant onClick={() => { setMenuFor(null); navigate(`/wizard/${r.id}?assistant=1`); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-gray-50"><Sparkles size={15} className="text-[#a3803f]" />{t.withAssistant}</button>}
                                 <button onClick={() => { setMenuFor(null); navigate(`/print/${r.id}?lang=${language}`); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-gray-50"><Eye size={15} className="text-gray-500" />{t.preview}</button>
                                 <button onClick={() => openPrint(r.id)} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-gray-50"><Printer size={15} className="text-gray-500" />{t.print}</button>
                                 <button onClick={() => { setMenuFor(null); navigate(`/wizard-classic/${r.id}`); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-gray-50"><Wand2 size={15} className="text-gray-500" />{t.classic}</button>
