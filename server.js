@@ -8,8 +8,7 @@ import { initializeMOUDatabase } from './server/mou_init.js';
 import { createMOURoutes } from './server/routes/mou.js';
 import { seedInitialReport } from './server/seedReport.js';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI } from '@google/genai';
-import { initAIProviders, createAIProviderRoutes, resolveProvider, callProvider } from './server/ai_providers.js';
+import { initAIProviders, createAIProviderRoutes, getCompass, callCompass } from './server/ai_providers.js';
 import { initAuth, createAuthRoutes } from './server/auth.js';
 import { initRecords, createRecordsRoutes, aiGate, logAI } from './server/records.js';
 import { initCountryFiles, createCountryFileRoutes } from './server/countryfile.js';
@@ -165,99 +164,27 @@ app.post('/api/announcement', (req, res) => {
 createAIProviderRoutes(app, db);
 
 app.post('/api/ai/generate', async (req, res) => {
-  let { prompt, model, config, providerId, system, messages } = req.body;
-  const userApiKey = req.headers['x-user-apikey'];
+  // Every AI request in the app (field fetches, summary, report assistant chat, classic wizard) goes to Core42 Compass.
+  const { prompt, config, system, messages } = req.body || {};
 
   // Privacy controls: AI switched off, or a confidential report → nothing is sent anywhere
   const gate = await aiGate(db, req);
   if (!gate.ok) { await logAI(db, req, { provider: '', outcome: `blocked:${gate.code}` }); return res.status(gate.status).json({ error: gate.error, code: gate.code }); }
 
-  // A connected provider (chosen by the user, or the default one) handles the request
+  const compass = await getCompass(db);
+  if (!compass) {
+    await logAI(db, req, { provider: 'Core42 Compass', outcome: 'blocked:not_connected' });
+    return res.status(503).json({ error: 'Core42 Compass is not connected. An administrator can connect it in Settings > AI (Compass).', code: 'no_compass' });
+  }
   try {
-    const provider = await resolveProvider(db, providerId);
-    if (provider) {
-      console.log(`[AI PROXY] ${provider.kind} provider "${provider.name}" (${provider.model || 'deployment'})`);
-      const out = await callProvider(provider, { prompt, system, messages, schema: config?.responseSchema, temperature: config?.temperature });
-      await logAI(db, req, { provider: provider.name, outcome: out.text ? 'ok' : 'empty' });
-      if (!out.text) return res.status(500).json({ error: `${provider.name} returned no content.` });
-      return res.json({ text: out.text, provider: provider.name });
-    }
+    const out = await callCompass(compass, { prompt, system, messages, schema: config?.responseSchema, temperature: config?.temperature });
+    await logAI(db, req, { provider: `Core42 Compass (${compass.model || 'default'})`, outcome: out.text ? 'ok' : 'empty' });
+    if (!out.text) return res.status(502).json({ error: 'Core42 Compass returned no content.' });
+    return res.json({ text: out.text, provider: 'Core42 Compass' });
   } catch (error) {
-    console.error('[AI PROXY ERROR]:', error);
-    await logAI(db, req, { provider: providerId || 'default', outcome: 'error' });
-    return res.status(error.status && error.status < 500 ? 400 : 500).json({ error: error.message || 'The AI provider returned an error.' });
-  }
-  await logAI(db, req, { provider: userApiKey ? 'Gemini (personal key)' : 'Gemini (built-in)', outcome: 'ok' });
-
-  // Built-in Gemini (server GEMINI_API_KEY, or the user's personal key): chat history and system text supported too
-  if (Array.isArray(messages) && messages.length) {
-    prompt = messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content ?? '') }] }));
-  }
-  if (system) config = { ...(config || {}), systemInstruction: system };
-
-  // Fallback chain for API Key: 
-  // 1. Header 'x-user-apikey'
-  // 2. Server Environment variables
-  const apiKey = (userApiKey && userApiKey.trim() !== '') 
-    ? userApiKey 
-    : (process.env.GEMINI_API_KEY || process.env.API_KEY);
-
-  if (!apiKey) {
-    return res.status(400).json({ 
-      error: 'No Gemini API Key is configured. Please provide your Gemini API key in the Settings > Secrets panel (add GEMINI_API_KEY) to enable bilateral intelligence reporting.' 
-    });
-  }
-
-  // Rewrite model to standard gemini-3.5-flash for maximum compatibility
-  if (!model || model.includes('preview') || model.includes('2.5') || model.includes('1.5') || model.includes('flash')) {
-    model = 'gemini-3.5-flash';
-  }
-
-  try {
-    const ai = new GoogleGenAI({ 
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        }
-      }
-    });
-    console.log(`[AI PROXY] Requesting model "${model}"`);
-    
-    const response = await ai.models.generateContent({
-      model: model,
-      contents: prompt,
-      config: config
-    });
-
-    if (response) {
-      res.json({
-        text: response.text,
-        candidates: response.candidates || []
-      });
-    } else {
-      res.status(500).json({ error: 'Did not receive a completion response from Gemini.' });
-    }
-  } catch (error) {
-    console.error('[AI PROXY ERROR]:', error);
-    
-    // Check if it is a common invalid API key error
-    const isInvalidKey = error.message?.includes('API_KEY_INVALID') || 
-                         error.message?.includes('API key not valid') || 
-                         error.toString().includes('API key not valid') ||
-                         error.toString().includes('API_KEY_INVALID');
-                         
-    if (isInvalidKey) {
-      res.status(400).json({
-        error: 'Your Gemini API Key is invalid or expired. Please configure a valid GEMINI_API_KEY in the Settings > Secrets panel (top right) or add it to your .env file.',
-        details: error.toString()
-      });
-    } else {
-      res.status(500).json({ 
-        error: error.message || 'Error occurred during generation.',
-        details: error.toString()
-      });
-    }
+    console.error('[AI] Compass error:', error.message);
+    await logAI(db, req, { provider: 'Core42 Compass', outcome: 'error' });
+    return res.status(error.status && error.status < 500 ? 400 : 502).json({ error: error.message || 'Core42 Compass returned an error.' });
   }
 });
 

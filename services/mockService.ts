@@ -136,10 +136,6 @@ export const MockService = {
   addUser: async (user: UserProfile): Promise<void> => { await ok(await fetch(`${API_URL}/users`, jsonPost(user))); },
   deleteUser: async (id: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${id}`, { method: 'DELETE' })); },
   updatePassword: async (userId: string, newPass: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/password`, jsonPost({ password: newPass }))); },
-  updateApiKey: async (userId: string, apiKey: string): Promise<UserProfile | null> => {
-    const res = await fetch(`${API_URL}/users/${userId}/apikey`, jsonPost({ apiKey }));
-    return res.ok ? await res.json() : null;
-  },
   updateUserRole: async (userId: string, role: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/role`, jsonPost({ role }))); },
   approveUser: async (userId: string, role: 'user' | 'admin'): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/approve`, jsonPost({ role }))); },
   rejectUser: async (userId: string): Promise<void> => { await ok(await fetch(`${API_URL}/users/${userId}/reject`, jsonPost({}))); },

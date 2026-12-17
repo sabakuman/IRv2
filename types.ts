@@ -9,7 +9,7 @@ export interface UserProfile {
   role: UserRole;
   avatarUrl?: string;
   password?: string;
-  apiKey?: string; // Personal Gemini API Key
+  apiKey?: string; // no longer used (AI runs on Core42 Compass only)
   status?: 'active' | 'pending' | 'rejected' | 'disabled';
   createdAt?: string | null;
   requestNote?: string;

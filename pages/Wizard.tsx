@@ -9,8 +9,9 @@ import { PendingMattersEditor } from '../components/PendingMattersEditor';
 import { AttentionNotesEditor } from '../components/AttentionNotesEditor';
 import { ArrowLeft, ArrowRight, Save, Globe, Users, FileText, CheckCircle, Plane, Building, TrendingUp, Sparkles, Loader2, RefreshCw, RotateCcw, Link as LinkIcon, Search, Hammer, GraduationCap, Briefcase, Plus, X, Banknote, UserPlus, BarChart2, MessageSquare, Newspaper, Calendar, UploadCloud, ShieldAlert, BookOpen, Bold, Italic, List, ExternalLink, Mail, Layers, Eye, Check, ArrowUpDown, SlidersHorizontal, ChevronDown, ChevronUp, Target, Trash2, Star } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
-import { getSelectedProvider, aiContext, setAIReport } from '../services/aiProviders';
-import { GoogleGenAI, Type, GenerateContentResponse } from "@google/genai";
+import { aiContext, setAIReport } from '../services/aiProviders';
+/* JSON-schema type names for AI requests (the server sends them to Core42 Compass) */
+const Type = { OBJECT: 'OBJECT', STRING: 'STRING', NUMBER: 'NUMBER', INTEGER: 'INTEGER', BOOLEAN: 'BOOLEAN', ARRAY: 'ARRAY' } as const;
 
 // Custom Textarea with Rich Text Toolbar
 // ... (omitted for brevity in replacement, but kept in file)
@@ -238,7 +239,6 @@ export default function Wizard() {
     setIsFetchingAI(true);
     setAiError(null);
     const targetLanguage = language === 'ar' ? 'Arabic' : 'English';
-    const userApiKey = user?.apiKey || '';
 
     try {
       const prompt = `Fetch the latest official labour market and economic data for ${data.country}. IMPORTANT: All text values MUST be returned in ${targetLanguage}. Ensure numeric values are strings if they contain units. Always provide monthly wages in USD ($) or AED (درهم) only - convert from local currency if necessary. Include Top 5 export products and Top 5 import products as individual string arrays. Also include 'tipRank' (Trafficking in Persons Rank, e.g. Tier 2) and 'remittancesFromUAE' (annual amount in UAE dirhams, AED). List Top 5 Universities. Also fetch if there are 'directFlight' (boolean, true if direct flights from UAE exist, else false) and 'unemploymentRate' (latest official national unemployment rate of that country, e.g. '5.2%').`;
@@ -304,14 +304,9 @@ export default function Wizard() {
 
       const res = await fetch('/api/ai/generate', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-user-apikey': userApiKey
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt,
-          model: 'gemini-3.5-flash',
-          providerId: getSelectedProvider() || undefined,
               ...aiContext('classic-wizard'),
           config
         })
@@ -360,7 +355,6 @@ export default function Wizard() {
     if (!data.country) return;
     setIsFetchingAI(true);
     setAiError(null);
-    const userApiKey = user?.apiKey || '';
 
     try {
       const targetLanguage = language === 'ar' ? 'Arabic' : 'English';
@@ -383,14 +377,9 @@ export default function Wizard() {
 
       const res = await fetch('/api/ai/generate', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-user-apikey': userApiKey
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt,
-          model: 'gemini-3.5-flash',
-          providerId: getSelectedProvider() || undefined,
               ...aiContext('classic-wizard'),
           config
         })
@@ -419,7 +408,6 @@ export default function Wizard() {
      
      setIsFetchingNews(true);
      setAiError(null);
-     const userApiKey = user?.apiKey || '';
 
      try {
        const targetLanguage = language === 'ar' ? 'Arabic' : 'English';
@@ -434,14 +422,9 @@ export default function Wizard() {
 
        const res = await fetch('/api/ai/generate', {
          method: 'POST',
-         headers: { 
-           'Content-Type': 'application/json',
-           'x-user-apikey': userApiKey
-         },
+         headers: { 'Content-Type': 'application/json' },
          body: JSON.stringify({
            prompt,
-           model: 'gemini-3.5-flash',
-           providerId: getSelectedProvider() || undefined,
               ...aiContext('classic-wizard'),
            config
          })

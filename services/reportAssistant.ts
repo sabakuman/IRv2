@@ -9,7 +9,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ReportData } from '../types';
 import { PROFILE_FIELDS, PARTNER_FIELDS } from './reportAI';
-import { getSelectedProvider, aiContext } from './aiProviders';
+import { aiContext } from './aiProviders';
 import { MOU } from '../types_mou';
 import { TRACKER_OPS, TrackerOp, UPDATE_TYPES, MOU_STATUSES, MOU_TYPES } from './mouTracker';
 
@@ -328,10 +328,8 @@ export async function askAssistant(history: ChatMsg[], data: ReportData, content
   }));
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-user-apikey': apiKey || '' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'gemini-3.5-flash',
-      providerId: getSelectedProvider() || undefined,
       ...aiContext('chat'),
       system: systemPrompt(data, contentLang, mous),
       messages,

@@ -4,15 +4,15 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { MockService } from '../services/mockService';
 import Initials from '../components/ui/Initials';
-import AIProvidersCard from '../components/AIProvidersCard';
-import { User, KeyRound, MonitorSmartphone, Languages, Sparkles, ShieldCheck, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, Users, Archive, FileClock, ArrowRight, Play, Save } from 'lucide-react';
+import CompassCard from '../components/CompassCard';
+import { User, KeyRound, MonitorSmartphone, Languages, Sparkles, ShieldCheck, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, Users, Archive, FileClock, ArrowRight, Save } from 'lucide-react';
 
 type Sec = 'profile' | 'password' | 'devices' | 'language' | 'ai' | 'admin';
 
 const T = {
   en: {
     title: 'Settings', lede: 'Your account, sign-in and how the app works for you.',
-    nav: { profile: 'Profile', password: 'Password', devices: 'Signed-in devices', language: 'Language', ai: 'AI connections', admin: 'Administration' } as Record<Sec, string>,
+    nav: { profile: 'Profile', password: 'Password', devices: 'Signed-in devices', language: 'Language', ai: 'AI (Compass)', admin: 'Administration' } as Record<Sec, string>,
     name: 'Full name', email: 'Username / email', role: 'Role', admin: 'Administrator', user: 'User', save: 'Save', saved: 'Saved.',
     pwLede: 'Use at least 8 characters. Changing it signs you out on your other devices.', current: 'Current password', next: 'New password', confirm: 'Confirm new password',
     change: 'Change password', changed: 'Password changed. Your other devices were signed out.', mismatch: 'The new passwords do not match.',
@@ -20,13 +20,12 @@ const T = {
     devLede: 'Each place you are signed in. Sessions end by themselves after a while.', thisDevice: 'This device', since: 'Signed in', until: 'expires',
     signOutOthers: 'Sign out everywhere else', signedOut: (n: number) => (n ? `Signed out of ${n} other session${n === 1 ? '' : 's'}.` : 'No other sessions.'),
     langLede: 'The language of the app. Each report keeps its own language, set in the report.', english: 'English', arabic: 'العربية',
-    aiLede: 'Which AI the report assistant uses. Confidential reports are never sent to any AI, and an administrator can turn AI off for everyone.',
-    gemini: 'Personal Gemini key (optional)', geminiLede: 'Used instead of the server key for your own requests only.', test: 'Test', testOk: 'Connection works.',
+    aiLede: 'All AI in this app — fetching country data, drafting the summary and the report assistant chat — runs on Core42 Compass only. Confidential reports are never sent to it.',
     adminLede: 'Shortcuts for administrators.', users: 'Users & access requests', waiting: (n: number) => `${n} waiting`, archive: 'Archive of saved copies', logs: 'System logs',
   },
   ar: {
     title: 'الإعدادات', lede: 'حسابك وتسجيل الدخول وطريقة عمل التطبيق لك.',
-    nav: { profile: 'الملف الشخصي', password: 'كلمة المرور', devices: 'الأجهزة المسجلة', language: 'اللغة', ai: 'اتصالات الذكاء الاصطناعي', admin: 'الإدارة' } as Record<Sec, string>,
+    nav: { profile: 'الملف الشخصي', password: 'كلمة المرور', devices: 'الأجهزة المسجلة', language: 'اللغة', ai: 'الذكاء الاصطناعي (Compass)', admin: 'الإدارة' } as Record<Sec, string>,
     name: 'الاسم الكامل', email: 'اسم المستخدم / البريد', role: 'الدور', admin: 'مسؤول', user: 'مستخدم', save: 'حفظ', saved: 'تم الحفظ.',
     pwLede: 'استخدم 8 أحرف على الأقل. تغييرها يسجّل خروجك من أجهزتك الأخرى.', current: 'كلمة المرور الحالية', next: 'كلمة المرور الجديدة', confirm: 'تأكيد كلمة المرور الجديدة',
     change: 'تغيير كلمة المرور', changed: 'تم تغيير كلمة المرور وتسجيل الخروج من أجهزتك الأخرى.', mismatch: 'كلمتا المرور الجديدتان غير متطابقتين.',
@@ -34,8 +33,7 @@ const T = {
     devLede: 'كل مكان سجلت الدخول منه. تنتهي الجلسات تلقائياً بعد فترة.', thisDevice: 'هذا الجهاز', since: 'تسجيل الدخول', until: 'تنتهي',
     signOutOthers: 'تسجيل الخروج من الأجهزة الأخرى', signedOut: (n: number) => (n ? `تم تسجيل الخروج من ${n} جلسات أخرى.` : 'لا توجد جلسات أخرى.'),
     langLede: 'لغة التطبيق. يحتفظ كل تقرير بلغته الخاصة التي تُحدد داخل التقرير.', english: 'English', arabic: 'العربية',
-    aiLede: 'الذكاء الاصطناعي الذي يستخدمه مساعد التقرير. التقارير السرية لا تُرسل لأي ذكاء اصطناعي، ويمكن للمسؤول إيقافه للجميع.',
-    gemini: 'مفتاح Gemini شخصي (اختياري)', geminiLede: 'يُستخدم بدلاً من مفتاح الخادم لطلباتك فقط.', test: 'اختبار', testOk: 'الاتصال يعمل.',
+    aiLede: 'كل الذكاء الاصطناعي في هذا التطبيق — جلب بيانات الدول وصياغة الملخص ومحادثة مساعد التقرير — يعمل عبر Core42 Compass فقط. التقارير السرية لا تُرسل إليه.',
     adminLede: 'اختصارات للمسؤولين.', users: 'المستخدمون وطلبات الوصول', waiting: (n: number) => `${n} بانتظار`, archive: 'أرشيف النسخ المحفوظة', logs: 'سجل النظام',
   },
 };
@@ -102,24 +100,6 @@ export default function Settings() {
   const [pending, setPending] = useState(0);
   useEffect(() => { loadSessions(); if (isAdmin) MockService.pendingCount().then(setPending).catch(() => {}); }, []);
   const fmt = (d: string) => new Date(d).toLocaleString(ar ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-  const [key, setKey] = useState(user?.apiKey || '');
-  const [showKey, setShowKey] = useState(false);
-  const [keyMsg, setKeyMsg] = useState({ ok: true, text: '' });
-  const [keyBusy, setKeyBusy] = useState<'' | 'save' | 'test'>('');
-  const saveKey = async () => {
-    setKeyBusy('save'); setKeyMsg({ ok: true, text: '' });
-    try { const u = await MockService.updateApiKey(user!.id, key.trim()); if (u) { updateUser(u); setKeyMsg({ ok: true, text: t.saved }); } }
-    catch (e: any) { setKeyMsg({ ok: false, text: e.message || 'Failed.' }); } finally { setKeyBusy(''); }
-  };
-  const testKey = async () => {
-    setKeyBusy('test'); setKeyMsg({ ok: true, text: '' });
-    try {
-      const r = await fetch('/api/ai/generate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-user-apikey': key.trim() }, body: JSON.stringify({ prompt: 'Respond with the word "OK" only.', model: 'gemini-2.5-flash' }) });
-      const b = await r.json().catch(() => ({}));
-      setKeyMsg(r.ok && b.text ? { ok: true, text: t.testOk } : { ok: false, text: b.error || 'Failed.' });
-    } finally { setKeyBusy(''); }
-  };
 
   const secs: Sec[] = isAdmin ? ['profile', 'password', 'devices', 'language', 'ai', 'admin'] : ['profile', 'password', 'devices', 'language', 'ai'];
   const icons: Record<Sec, any> = { profile: User, password: KeyRound, devices: MonitorSmartphone, language: Languages, ai: Sparkles, admin: ShieldCheck };
@@ -188,20 +168,7 @@ export default function Settings() {
           </Section>
 
           <Section id="ai" icon={Sparkles} title={t.nav.ai} lede={t.aiLede}>
-            <div className="space-y-5">
-              <AIProvidersCard />
-              <div className="rounded-lg border border-border p-4">
-                <div className="text-sm font-semibold text-gray-900">{t.gemini}</div>
-                <p className="mt-0.5 text-xs text-muted-foreground">{t.geminiLede}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[240px] flex-1"><input type={showKey ? 'text' : 'password'} value={key} onChange={e => setKey(e.target.value)} placeholder="AIzaSy…" aria-label={t.gemini} className={`${inputCls} pe-11`} />
-                    <button type="button" onClick={() => setShowKey(s => !s)} aria-label={showKey ? 'Hide' : 'Show'} className="absolute end-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-gray-400 hover:text-gray-700">{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
-                  <button onClick={testKey} disabled={!!keyBusy} className={btnCls}>{keyBusy === 'test' ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}{t.test}</button>
-                  <button onClick={saveKey} disabled={!!keyBusy} className={primaryBtn}>{keyBusy === 'save' ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}{t.save}</button>
-                </div>
-                <div className="mt-3"><Msg {...keyMsg} /></div>
-              </div>
-            </div>
+            <CompassCard />
           </Section>
 
           {isAdmin && (

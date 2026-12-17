@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, Send, Loader2, Check, Undo2, MessageSquareText, Trash2 } from 'lucide-react';
 import { ReportData } from '../../types';
 import { askAssistant, applyChanges, ChatMsg, Change } from '../../services/reportAssistant';
-import { AIProviders, getSelectedProvider } from '../../services/aiProviders';
+import { Compass } from '../../services/aiProviders';
 import { applyTrackerChange, TrackerOp } from '../../services/mouTracker';
 import { MOU } from '../../types_mou';
 
@@ -10,7 +10,7 @@ type Lang = 'en' | 'ar';
 
 const T = {
   en: {
-    open: 'Report assistant', title: 'Report assistant', using: 'Using', builtin: 'Built-in Gemini', change: 'change provider in Settings',
+    open: 'Report assistant', title: 'Report assistant', using: 'Using', builtin: '', change: 'Compass settings',
     intro: 'Tell me what to add, or paste meeting minutes, a letter or figures. I will propose changes; nothing is added until you press Apply. You can still edit everything by hand.',
     examples: [
       'We met the Minister of Labour on 12 May in Abu Dhabi to discuss domestic worker recruitment. Add it to the relationship summary.',
@@ -26,7 +26,7 @@ const T = {
     trackerDone: (n: number, errs: string[]) => `${n} change${n === 1 ? '' : 's'} saved in the MOU tracker (edit or undo them there).${errs.length ? ` Failed: ${errs.join('; ')}` : ''}`,
   },
   ar: {
-    open: 'مساعد التقرير', title: 'مساعد التقرير', using: 'يعمل باستخدام', builtin: 'Gemini المدمج', change: 'تغيير المزوّد من الإعدادات',
+    open: 'مساعد التقرير', title: 'مساعد التقرير', using: 'يعمل باستخدام', builtin: '', change: 'إعدادات Compass',
     intro: 'أخبرني بما تريد إضافته، أو الصق محضر اجتماع أو رسالة أو أرقاماً. سأقترح التعديلات ولن يُضاف شيء حتى تضغط «تطبيق». يمكنك دائماً التعديل يدوياً.',
     examples: [
       'التقينا وزير العمل في 12 مايو في أبوظبي لبحث استقدام العمالة المساعدة. أضفه إلى ملخص العلاقة.',
@@ -70,11 +70,7 @@ export default function ReportAssistant({ data, setData, onChanged, uiLang, cont
 
   useEffect(() => {
     if (!open) return;
-    AIProviders.list().then(r => {
-      const sel = getSelectedProvider();
-      const p = r.providers.find(x => x.id === sel && x.enabled) || (sel === 'builtin' ? null : r.providers.find(x => x.isDefault && x.enabled));
-      setProvider(p ? `${p.name}${p.model ? ` (${p.model})` : ''}` : (r.builtin ? t.builtin : ''));
-    }).catch(() => setProvider(''));
+    Compass.get().then(c => setProvider(c.connected ? `Core42 Compass (${c.model})` : '')).catch(() => setProvider(''));
     setTimeout(() => boxRef.current?.focus(), 50);
   }, [open]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);

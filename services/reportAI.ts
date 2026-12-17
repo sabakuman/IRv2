@@ -1,6 +1,6 @@
-/* AI helpers for the report builder. All calls go through the server proxy (/api/ai/generate), which uses the chosen connected provider or the built-in Gemini. */
+/* AI helpers for the report builder. All calls go through the server proxy (/api/ai/generate), which sends it to Core42 Compass (the only AI this app uses). */
 import { ReportData } from '../types';
-import { getSelectedProvider, aiContext } from './aiProviders';
+import { aiContext } from './aiProviders';
 
 type Lang = 'en' | 'ar';
 type FieldType = 'string' | 'number' | 'boolean' | 'stringList' | 'nameValueList' | 'destinationList';
@@ -62,8 +62,8 @@ const schemaFor = (t: FieldType): any => {
 async function callAI(prompt: string, responseSchema: any, apiKey: string, purpose = 'fetch'): Promise<any> {
   const res = await fetch('/api/ai/generate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-user-apikey': apiKey || '' },
-    body: JSON.stringify({ prompt, model: 'gemini-3.5-flash', providerId: getSelectedProvider() || undefined, ...aiContext(purpose), config: { responseMimeType: 'application/json', responseSchema } }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, ...aiContext(purpose), config: { responseMimeType: 'application/json', responseSchema } }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || 'The AI service returned an error.');

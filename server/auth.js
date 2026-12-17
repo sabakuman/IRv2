@@ -228,14 +228,6 @@ export function createAuthRoutes(app, db) {
     res.json({ success: true });
   });
 
-  // Personal Gemini key: yourself only (returns your updated profile)
-  app.post('/api/users/:id/apikey', auth, async (req, res) => {
-    if (req.user.id !== req.params.id) return res.status(403).json({ error: 'Not allowed.' });
-    await run(db, 'UPDATE users SET apiKey = ? WHERE id = ?', [String(req.body?.apiKey || '').trim(), req.params.id]);
-    const u = await get(db, 'SELECT * FROM users WHERE id = ?', [req.params.id]);
-    res.json(publicUser(u, { self: true }));
-  });
-
   app.post('/api/users/:id/role', admin, async (req, res) => {
     if (req.params.id === 'u-admin') return res.status(403).json({ error: 'Root administrator role cannot be changed.' });
     await run(db, 'UPDATE users SET role = ? WHERE id = ?', [req.body?.role === 'admin' ? 'admin' : 'user', req.params.id]);
